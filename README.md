@@ -1,468 +1,734 @@
-Last login: Fri Aug 28 19:55:21 on ttys000
+# Phoenix DTN
 
- ~                                                                            ✔  8272  23:37:37
- $ cd ~/Programming/Masters/ACN
+Phoenix is a disruption-tolerant networking system developed for the Advanced Computer Networks project.
 
- ~/Programming/Masters/ACN   main ?                                         ✔  8273  23:37:58
- $ git pull https://github.com/Jrap-bit/phoenix-dtn.git
-remote: Enumerating objects: 4, done.
-remote: Counting objects: 100% (4/4), done.
-remote: Compressing objects: 100% (4/4), done.
-remote: Total 4 (delta 0), reused 0 (delta 0), pack-reused 0 (from 0)
-Unpacking objects: 100% (4/4), 2.82 KiB | 578.00 KiB/s, done.
-From https://github.com/Jrap-bit/phoenix-dtn
- * branch            HEAD       -> FETCH_HEAD
+The system is designed to deliver messages when a continuous end-to-end network path may not exist. Nodes temporarily store messages, carry them while disconnected, and forward them when suitable contacts become available.
 
- ~/Programming/Masters/ACN   main ?                                         ✔  8274  23:38:11
- $ cd ~/Programming/Masters/ACN
+## Milestone 1 Objective
 
- ~/Programming/Masters/ACN                                                    ✔  8275  23:38:34
- $ git clone https://github.com/Jrap-bit/phoenix-dtn.git
-Cloning into 'phoenix-dtn'...
-remote: Enumerating objects: 4, done.
-remote: Counting objects: 100% (4/4), done.
-remote: Compressing objects: 100% (4/4), done.
-remote: Total 4 (delta 0), reused 0 (delta 0), pack-reused 0 (from 0)
-Receiving objects: 100% (4/4), done.
+The objective of Milestone 1 is to build and demonstrate:
 
- ~/Programming/Masters/ACN                                                    ✔  8276  23:38:40
- $ cd phoenix-dtn
+- A common transport interface
+- Length-prefixed message framing
+- Unique message and node identifiers
+- Time-to-live expiry
+- Persistent message buffering
+- Duplicate suppression
+- Delivery receipts
+- Contact-trace emulation
+- Multi-hop store-carry-forward delivery
+- Direct Delivery
+- Epidemic Routing
+- Spray-and-Wait
+- PRoPHET
+- Functional correctness tests
+- Baseline-routing correctness tests
 
- ~/Programming/Masters/ACN/phoenix-dtn   main                               ✔  8277  23:38:46
- $ git remote -v
-origin	https://github.com/Jrap-bit/phoenix-dtn.git (fetch)
-origin	https://github.com/Jrap-bit/phoenix-dtn.git (push)
+The final demonstration should show a message moving from Node A to Node C through Node B, even though A and C are never directly connected.
 
- ~/Programming/Masters/ACN/phoenix-dtn   main                               ✔  8278  23:39:05
- $ git status
-On branch main
-Your branch is up to date with 'origin/main'.
+## Technology Stack
 
-nothing to commit, working tree clean
+- Python 3.14
+- `uv` for Python and dependency management
+- `asyncio` for asynchronous networking
+- TCP sockets for process-based communication
+- SQLite for persistent message storage
+- JSON for wire-message representation
+- `pytest` and `pytest-asyncio` for testing
+- Ruff for linting and formatting
+- Pandas and Matplotlib for later experiment analysis
 
- ~/Programming/Masters/ACN/phoenix-dtn   main                               ✔  8279  23:39:15
- $ git switch -c chore/uv-project-setup
-Switched to a new branch 'chore/uv-project-setup'
+Milestone 1 does not require Docker, a virtual machine, cloud deployment, BLE, ESP32, or Android development.
 
- ~/Programming/Masters/ACN/phoenix-dtn   chore/uv-project-setup             ✔  8280  23:41:07
- $ uv init --bare --name phoenix-dtn
-Initialized project `phoenix-dtn`
+## Requirements
 
- ~/Programming/Masters/ACN/phoenix-dtn   chore/uv-project-setup ?           ✔  8281  23:41:19
- $ uv python install 3.14
-Python 3.14 is already installed
+Install the following before setting up the project:
 
- ~/Programming/Masters/ACN/phoenix-dtn   chore/uv-project-setup ?           ✔  8282  23:41:40
- $ uv python pin 3.14
-Pinned `.python-version` to `3.14`
+- Git
+- [uv](https://docs.astral.sh/uv/getting-started/installation/)
 
- ~/Programming/Masters/ACN/phoenix-dtn   chore/uv-project-setup ?           ✔  8283  23:41:45
- $ uv python find
-/Users/parjanyapandey/.local/share/uv/python/cpython-3.14-macos-aarch64-none/bin/python3.14
+Python does not need to be installed separately. `uv` can install the Python version required by the project.
 
- ~/Programming/Masters/ACN/phoenix-dtn   chore/uv-project-setup ?           ✔  8284  23:41:50
- $ uv run python --version
-Using CPython 3.14.7
-Creating virtual environment at: .venv
-Python 3.14.7
+## Installing uv
 
- ~/Programming/Masters/ACN/phoenix-dtn   chore/uv-project-setup ?           ✔  8285  23:41:55
- $ uv add --dev pytest pytest-asyncio ruff
-Resolved 9 packages in 1.70s
-Prepared 5 packages in 2.34s
-Installed 7 packages in 25ms
- + iniconfig==2.3.0
- + packaging==26.3
- + pluggy==1.6.0
- + pygments==2.21.0
- + pytest==9.1.1
- + pytest-asyncio==1.4.0
- + ruff==0.16.7
+### macOS with Homebrew
 
- ~/Programming/Masters/ACN/phoenix-dtn   chore/uv-project-setup ?           ✔  8286  23:42:14
- $ uv sync
-Resolved 9 packages in 38ms
-  × Failed to build `phoenix-dtn @ file:///Users/parjanyapandey/Programming/Masters/ACN/phoenix-dtn`
-  ├─▶ The build backend returned an error
-  ╰─▶ Call to `setuptools.build_meta.build_editable` failed (exit status: 1)
+```bash
+brew install uv
+```
 
-      [stdout]
-      running egg_info
+Alternatively, use the official installer:
 
-      [stderr]
-      error: error in 'egg_base' option: 'src' does not exist or is not a directory
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
 
+Restart the terminal and verify:
 
-hint: Build failures usually indicate a problem with the package or the build environment
+```bash
+uv --version
+```
 
- ~/Programming/Masters/ACN/phoenix-dtn   chore/uv-project-setup ?         1 ↵  8287  23:46:27
- $ uv run pytest
-  × Failed to build `phoenix-dtn @ file:///Users/parjanyapandey/Programming/Masters/ACN/phoenix-dtn`
-  ├─▶ The build backend returned an error
-  ╰─▶ Call to `setuptools.build_meta.build_editable` failed (exit status: 1)
+### Windows with WinGet
 
-      [stdout]
-      running egg_info
+```powershell
+winget install --id=astral-sh.uv -e
+```
 
-      [stderr]
-      error: error in 'egg_base' option: 'src' does not exist or is not a directory
+Restart PowerShell and verify:
 
+```powershell
+uv --version
+```
 
-hint: Build failures usually indicate a problem with the package or the build environment
+### Linux
 
- ~/Programming/Masters/ACN/phoenix-dtn   chore/uv-project-setup ?         1 ↵  8288  23:46:36
- $ uv tree
-Resolved 9 packages in 17ms
-phoenix-dtn v0.1.0
-├── pytest v9.1.1 (group: dev)
-│   ├── iniconfig v2.3.0
-│   ├── packaging v26.3
-│   ├── pluggy v1.6.0
-│   └── pygments v2.21.0
-├── pytest-asyncio v1.4.0 (group: dev)
-│   └── pytest v9.1.1 (*)
-└── ruff v0.16.7 (group: dev)
-(*) Package tree already displayed
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
 
- ~/Programming/Masters/ACN/phoenix-dtn   chore/uv-project-setup ?           ✔  8289  23:47:41
- $ uv run pytest --version
-  × Failed to build `phoenix-dtn @ file:///Users/parjanyapandey/Programming/Masters/ACN/phoenix-dtn`
-  ├─▶ The build backend returned an error
-  ╰─▶ Call to `setuptools.build_meta.build_editable` failed (exit status: 1)
+Restart the terminal and verify:
 
-      [stdout]
-      running egg_info
+```bash
+uv --version
+```
 
-      [stderr]
-      error: error in 'egg_base' option: 'src' does not exist or is not a directory
+## First-Time Project Setup
 
+### 1. Clone the repository
 
-hint: Build failures usually indicate a problem with the package or the build environment
+Using SSH:
 
- ~/Programming/Masters/ACN/phoenix-dtn   chore/uv-project-setup ?         1 ↵  8290  23:47:49
- $ mkdir -p src/phoenix/core
-mkdir -p src/phoenix/routing
-mkdir -p src/phoenix/simulator
-mkdir -p src/phoenix/experiments
-mkdir -p tests/core
-mkdir -p tests/integration
-mkdir -p scenarios
-mkdir -p docs
+```bash
+git clone git@github.com:Jrap-bit/phoenix-dtn.git
+cd phoenix-dtn
+```
 
- ~/Programming/Masters/ACN/phoenix-dtn   chore/uv-project-setup ?           ✔  8291  23:48:04
- $ touch src/phoenix/__init__.py
-touch src/phoenix/core/__init__.py
-touch src/phoenix/routing/__init__.py
-touch src/phoenix/simulator/__init__.py
-touch src/phoenix/experiments/__init__.py
-touch tests/__init__.py
-touch docs/interfaces.md
+Alternatively, using HTTPS:
 
- ~/Programming/Masters/ACN/phoenix-dtn   chore/uv-project-setup ?           ✔  8292  23:48:10
- $ uv tree
-Resolved 9 packages in 17ms
-phoenix-dtn v0.1.0
-├── pytest v9.1.1 (group: dev)
-│   ├── iniconfig v2.3.0
-│   ├── packaging v26.3
-│   ├── pluggy v1.6.0
-│   └── pygments v2.21.0
-├── pytest-asyncio v1.4.0 (group: dev)
-│   └── pytest v9.1.1 (*)
-└── ruff v0.16.7 (group: dev)
-(*) Package tree already displayed
+```bash
+git clone https://github.com/Jrap-bit/phoenix-dtn.git
+cd phoenix-dtn
+```
 
- ~/Programming/Masters/ACN/phoenix-dtn   chore/uv-project-setup ?           ✔  8293  23:48:16
- $ uv sync
-Resolved 9 packages in 7ms
-      Built phoenix-dtn @ file:///Users/parjanyapandey/Programming/Masters/ACN/phoenix-dtn          Prepared 1 package in 535ms
-Installed 1 package in 1ms
- + phoenix-dtn==0.1.0 (from file:///Users/parjanyapandey/Programming/Masters/ACN/phoenix-dtn)
+### 2. Install the required Python version
 
- ~/Programming/Masters/ACN/phoenix-dtn   chore/uv-project-setup ?           ✔  8294  23:48:35
- $ uv run pytest
-======================================= test session starts ========================================
-platform darwin -- Python 3.14.7, pytest-9.1.1, pluggy-1.6.0
-rootdir: /Users/parjanyapandey/Programming/Masters/ACN/phoenix-dtn
-configfile: pyproject.toml
-testpaths: tests
-plugins: asyncio-1.4.0
-asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
-collected 0 items
+```bash
+uv python install 3.14
+```
 
-====================================== no tests ran in 0.00s =======================================
+The project’s `.python-version` file instructs `uv` to use Python 3.14.
 
- ~/Programming/Masters/ACN/phoenix-dtn   chore/uv-project-setup ?         5 ↵  8295  23:48:42
- $ uv run ruff check .
-All checks passed!
+Verify the selected interpreter:
 
- ~/Programming/Masters/ACN/phoenix-dtn   chore/uv-project-setup ?           ✔  8296  23:48:48
- $ git status
-On branch chore/uv-project-setup
-Untracked files:
-  (use "git add <file>..." to include in what will be committed)
-	.python-version
-	docs/
-	pyproject.toml
-	src/
-	tests/
-	uv.lock
+```bash
+uv run python --version
+```
 
-nothing added to commit but untracked files present (use "git add" to track)
+Expected output:
 
- ~/Programming/Masters/ACN/phoenix-dtn   chore/uv-project-setup ?           ✔  8297  23:49:29
- $ uv run python -c "import phoenix; print('Phoenix import successful')"
+```text
+Python 3.14.x
+```
+
+### 3. Install the project and its dependencies
+
+```bash
+uv sync --locked
+```
+
+This command creates a local `.venv` directory and installs the exact dependency versions recorded in `uv.lock`.
+
+Do not commit the `.venv` directory.
+
+### 4. Verify the package installation
+
+```bash
+uv run python -c "import phoenix; print('Phoenix import successful')"
+```
+
+Expected output:
+
+```text
 Phoenix import successful
+```
 
- ~/Programming/Masters/ACN/phoenix-dtn   chore/uv-project-setup ?           ✔  8298  00:07:21
- $ git add .python-version
-git add pyproject.toml
-git add uv.lock
-git add .gitignore
-git add src tests docs scenarios
+### 5. Run the tests
 
+```bash
+uv run pytest -v
+```
 
- ~/Programming/Masters/ACN/phoenix-dtn   chore/uv-project-setup ✚           ✔  8299  00:08:00
- $ git status
-On branch chore/uv-project-setup
-Changes to be committed:
-  (use "git restore --staged <file>..." to unstage)
-	new file:   .python-version
-	new file:   docs/interfaces.md
-	new file:   pyproject.toml
-	new file:   src/phoenix/__init__.py
-	new file:   src/phoenix/core/__init__.py
-	new file:   src/phoenix/experiments/__init__.py
-	new file:   src/phoenix/routing/__init__.py
-	new file:   src/phoenix/simulator/__init__.py
-	new file:   tests/__init__.py
-	new file:   uv.lock
+### 6. Run the code-quality checks
 
+```bash
+uv run ruff check .
+uv run ruff format --check .
+```
 
- ~/Programming/Masters/ACN/phoenix-dtn   chore/uv-project-setup ✚           ✔  8300  00:08:03
- $ git commit -m "chore: configure Phoenix project with uv"
+If all commands complete successfully, the local development environment is ready.
 
-[chore/uv-project-setup db810cd] chore: configure Phoenix project with uv
- 10 files changed, 152 insertions(+)
- create mode 100644 .python-version
- create mode 100644 docs/interfaces.md
- create mode 100644 pyproject.toml
- create mode 100644 src/phoenix/__init__.py
- create mode 100644 src/phoenix/core/__init__.py
- create mode 100644 src/phoenix/experiments/__init__.py
- create mode 100644 src/phoenix/routing/__init__.py
- create mode 100644 src/phoenix/simulator/__init__.py
- create mode 100644 tests/__init__.py
- create mode 100644 uv.lock
+## Virtual Environment
 
- ~/Programming/Masters/ACN/phoenix-dtn   chore/uv-project-setup             ✔  8301  00:08:10
- $ git push -u origin chore/uv-project-setup
-Enumerating objects: 11, done.
-Counting objects: 100% (11/11), done.
-Delta compression using up to 10 threads
-Compressing objects: 100% (5/5), done.
-Writing objects: 100% (10/10), 4.95 KiB | 4.96 MiB/s, done.
-Total 10 (delta 0), reused 0 (delta 0), pack-reused 0 (from 0)
-remote:
-remote: Create a pull request for 'chore/uv-project-setup' on GitHub by visiting:
-remote:      https://github.com/Jrap-bit/phoenix-dtn/pull/new/chore/uv-project-setup
-remote:
-To https://github.com/Jrap-bit/phoenix-dtn.git
- * [new branch]      chore/uv-project-setup -> chore/uv-project-setup
-branch 'chore/uv-project-setup' set up to track 'origin/chore/uv-project-setup'.
+`uv` automatically creates and manages the project environment inside `.venv`.
 
- ~/Programming/Masters/ACN/phoenix-dtn   chore/uv-project-setup             ✔  8302  00:08:18
- $ git switch main
+Commands can be executed without manually activating it:
 
-Switched to branch 'main'
-Your branch is up to date with 'origin/main'.
+```bash
+uv run python
+uv run pytest
+uv run ruff check .
+```
 
- ~/Programming/Masters/ACN/phoenix-dtn   main                               ✔  8303  00:12:28
- $ git pull --ff-only
+Manual activation is optional.
 
-remote: Enumerating objects: 1, done.
-remote: Counting objects: 100% (1/1), done.
-remote: Total 1 (delta 0), reused 0 (delta 0), pack-reused 0 (from 0)
-Unpacking objects: 100% (1/1), 933 bytes | 233.00 KiB/s, done.
-From https://github.com/Jrap-bit/phoenix-dtn
-   1969e36..9b906ca  main       -> origin/main
-Updating 1969e36..9b906ca
-Fast-forward
- .python-version                     |   1 +
- docs/interfaces.md                  |   0
- pyproject.toml                      |  29 ++++++++++++++
- src/phoenix/__init__.py             |   0
- src/phoenix/core/__init__.py        |   0
- src/phoenix/experiments/__init__.py |   0
- src/phoenix/routing/__init__.py     |   0
- src/phoenix/simulator/__init__.py   |   0
- tests/__init__.py                   |   0
- uv.lock                             | 122 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++
- 10 files changed, 152 insertions(+)
- create mode 100644 .python-version
-  UW PICO 5.09                                     New Buffer
+### macOS and Linux
 
+```bash
+source .venv/bin/activate
+```
 
+### Windows PowerShell
 
+```powershell
+.venv\Scripts\Activate.ps1
+```
 
+Even after activation, the recommended project commands use `uv run`.
 
+## Running Tests
 
+Run the complete test suite:
 
+```bash
+uv run pytest -v
+```
 
+Run only the core tests:
 
+```bash
+uv run pytest tests/core -v
+```
 
+Run only the integration tests:
 
+```bash
+uv run pytest tests/integration -v
+```
 
+Run a specific test file:
 
+```bash
+uv run pytest tests/core/test_message.py -v
+```
 
+Stop after the first failure:
 
+```bash
+uv run pytest -x -v
+```
 
+## Linting and Formatting
 
+Check the code with Ruff:
 
+```bash
+uv run ruff check .
+```
 
+Automatically fix safe linting problems:
 
+```bash
+uv run ruff check . --fix
+```
 
+Format the code:
 
+```bash
+uv run ruff format .
+```
 
+Check formatting without modifying files:
 
+```bash
+uv run ruff format --check .
+```
 
+Before opening a pull request, run:
 
+```bash
+uv run pytest -v
+uv run ruff check .
+uv run ruff format --check .
+```
 
+## Daily Development Workflow
 
+### 1. Update the local `main` branch
 
+```bash
+git switch main
+git pull --ff-only
+uv sync --locked
+```
 
+### 2. Create a branch for the task
 
+```bash
+git switch -c feat/short-description
+```
 
+Example branch names:
 
+```text
+feat/message-model
+feat/wire-framing
+feat/sqlite-storage
+feat/tcp-transport
+feat/direct-delivery
+feat/epidemic-routing
+feat/contact-emulator
+test/core-integration
+docs/update-readme
+fix/duplicate-detection
+```
 
+### 3. Implement and test the change
 
+```bash
+uv run pytest -v
+uv run ruff check .
+uv run ruff format --check .
+```
 
+### 4. Review the changed files
 
+```bash
+git status
+git diff
+```
 
+### 5. Commit the change
 
+```bash
+git add path/to/changed-file
+git commit -m "feat: describe the implemented feature"
+```
 
+Examples of commit messages:
 
-                                          [ Read 1 line ]
-^G Get Help     ^O WriteOut     ^R Read File    ^Y Prev Pg      ^K Cut Text     ^C Cur Pos
-^X Exit         ^J Justify      ^W Where is     ^V Next Pg      ^U UnCut Text   ^T To Spell
- create mode 100644 docs/interfaces.md
- create mode 100644 pyproject.toml
- create mode 100644 src/phoenix/__init__.py
- create mode 100644 src/phoenix/core/__init__.py
- create mode 100644 src/phoenix/experiments/__init__.py
- create mode 100644 src/phoenix/routing/__init__.py
- create mode 100644 src/phoenix/simulator/__init__.py
- create mode 100644 tests/__init__.py
- create mode 100644 uv.lock
+```text
+feat: add message and receipt models
+feat: implement length-prefixed JSON framing
+feat: add persistent SQLite message store
+test: cover message TTL expiry
+fix: reject duplicate message IDs
+docs: document the transport interface
+```
+
+### 6. Push the branch
+
+```bash
+git push -u origin feat/short-description
+```
+
+Open a pull request into `main` on GitHub.
+
+### 7. After the pull request is merged
+
+```bash
+git switch main
+git pull --ff-only
+git branch -d feat/short-description
+```
+
+## Dependency Management
+
+Dependencies must be managed with `uv`.
+
+Do not use `pip install` directly and do not manually edit `uv.lock`.
+
+### Add a runtime dependency
+
+```bash
+uv add PACKAGE_NAME
+```
+
+Example:
+
+```bash
+uv add pandas matplotlib
+```
+
+### Add a development dependency
+
+```bash
+uv add --dev PACKAGE_NAME
+```
+
+Example:
+
+```bash
+uv add --dev pytest pytest-asyncio ruff
+```
+
+### Remove a dependency
+
+```bash
+uv remove PACKAGE_NAME
+```
+
+### Display installed dependencies
+
+```bash
+uv tree
+```
+
+### Update the lockfile
+
+```bash
+uv lock
+```
+
+After adding, removing, or changing a dependency, commit both files:
+
+```bash
+git add pyproject.toml uv.lock
+git commit -m "build: update project dependencies"
+```
+
+## Repository Structure
 
- ~/Programming/Masters/ACN/phoenix-dtn   main                               ✔  8304  00:12:35
- $ git status
-On branch main
-Your branch is up to date with 'origin/main'.
+```text
+phoenix-dtn/
+├── src/
+│   └── phoenix/
+│       ├── __init__.py
+│       ├── core/
+│       │   ├── __init__.py
+│       │   ├── message.py
+│       │   ├── framing.py
+│       │   ├── storage.py
+│       │   ├── transport.py
+│       │   └── node.py
+│       ├── routing/
+│       │   ├── __init__.py
+│       │   ├── base.py
+│       │   ├── direct.py
+│       │   ├── epidemic.py
+│       │   ├── spray_wait.py
+│       │   ├── prophet.py
+│       │   └── phoenix.py
+│       ├── simulator/
+│       │   ├── __init__.py
+│       │   ├── contacts.py
+│       │   └── runner.py
+│       └── experiments/
+│           ├── __init__.py
+│           ├── metrics.py
+│           └── plots.py
+├── tests/
+│   ├── __init__.py
+│   ├── core/
+│   └── integration/
+├── scenarios/
+├── docs/
+│   └── interfaces.md
+├── .python-version
+├── .gitignore
+├── pyproject.toml
+├── uv.lock
+└── README.md
+```
 
-nothing to commit, working tree clean
+## Module Responsibilities
 
- ~/Programming/Masters/ACN/phoenix-dtn   main                               ✔  8305  00:12:41
- $ cat .python-version
-3.14
+### `src/phoenix/core`
 
- ~/Programming/Masters/ACN/phoenix-dtn   main                               ✔  8306  00:12:48
- $ grep "requires-python" pyproject.toml
-requires-python = ">=3.14,<3.15"
+Contains the DTN foundation:
 
- ~/Programming/Masters/ACN/phoenix-dtn   main                               ✔  8307  00:12:54
- $ uv run python --version
-      Built phoenix-dtn @ file:///Users/parjanyapandey/Programming/Masters/ACN/phoenix-dtn          Uninstalled 1 package in 0.92ms
-Installed 1 package in 1ms
-Python 3.14.7
+- Message and receipt models
+- Wire framing
+- Persistent storage
+- Transport interface
+- TCP transport
+- Node lifecycle
+- TTL handling
+- Duplicate suppression
+- Delivery receipt processing
 
-  UW PICO 5.09                                     New Buffer
+### `src/phoenix/routing`
 
+Contains routing decisions:
 
+- Direct Delivery
+- Epidemic Routing
+- Spray-and-Wait
+- PRoPHET
+- Phoenix routing policy
 
+Routing policies decide which messages should be forwarded. They must not directly control SQLite or TCP sockets.
 
+### `src/phoenix/simulator`
 
+Contains:
 
+- Contact-trace loading
+- Simulated node contacts
+- Contact start and end events
+- Scenario execution
+- Emulator transport integration
 
+### `src/phoenix/experiments`
 
+Contains:
 
+- Delivery metrics
+- Latency calculations
+- Routing-overhead calculations
+- Buffer and resource measurements
+- Experiment result processing
+- Plot generation
 
+### `tests`
 
+Contains unit and integration tests for all system components.
 
+### `scenarios`
 
+Contains contact traces, workloads, and demonstration scenarios.
 
+### `docs`
 
+Contains interface contracts and technical documentation shared by the team.
 
+## Common Interface Rules
 
+The shared interfaces are documented in:
 
+```text
+docs/interfaces.md
+```
 
+All team members must follow the frozen interfaces.
 
+Changes to shared message fields, framing, storage operations, transport operations, or routing-policy methods require team discussion and a pull request.
 
+## Message Model
 
+A message contains:
 
+- `version`
+- `message_id`
+- `source_id`
+- `destination_id`
+- `created_at`
+- `expires_at`
+- `priority`
+- `payload`
+- `payload_size`
+- `copy_tokens`
+- `hop_count`
 
+Message identifiers use UUID strings.
 
+All timestamps use UTC Unix time in seconds.
 
+A message is expired when:
 
+```text
+current_time >= expires_at
+```
 
+Priority values are:
 
+```text
+0 = Low
+1 = Normal
+2 = High
+```
 
+## Receipt Model
 
+A delivery receipt contains:
 
+- `receipt_id`
+- `message_id`
+- `destination_id`
+- `delivered_at`
+- `reporting_node_id`
 
+A destination creates a receipt when it receives a message addressed to it.
 
+Receipts are propagated so that nodes can remove unnecessary delivered-message copies.
 
+## Wire Framing
 
+Network communication uses:
 
+```text
+4-byte unsigned big-endian payload length
++
+UTF-8 encoded JSON payload
+```
 
+Supported frame types are:
 
+- `HELLO`
+- `INVENTORY`
+- `MESSAGE`
+- `RECEIPT`
+- `ERROR`
 
+General frame structure:
 
-                                          [ Read 2 lines ]
-^G Get Help     ^O WriteOut     ^R Read File    ^Y Prev Pg      ^K Cut Text     ^C Cur Pos
-^X Exit         ^J Justify      ^W Where is     ^V Next Pg      ^U UnCut Text   ^T To Spell
-  UW PICO 5.09                                  File: README.md
+```json
+{
+  "version": 1,
+  "type": "MESSAGE",
+  "sender_id": "node-A",
+  "body": {}
+}
+```
 
-# phoenix-dtn
-Disruption-tolerant networking system with baseline routing protocols
+The maximum JSON frame size is 1 MiB.
 
+## Team Responsibilities
 
+### Person 1: DTN Core and Transport
 
+Responsible for:
 
+- Message and receipt models
+- Length-prefixed framing
+- Persistent SQLite storage
+- TTL and expiry
+- Duplicate suppression
+- Buffer management
+- TCP transport
+- Node contact lifecycle
+- Receipt creation and processing
+- Multi-hop store-carry-forward integration
+
+### Person 2: Routing Baselines
 
+Responsible for:
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-^G Get Help     ^O WriteOut     ^R Read File    ^Y Prev Pg      ^K Cut Text     ^C Cur Pos
-^X Exit         ^J Justify      ^W Where is     ^V Next Pg      ^U UnCut Text   ^T To Spell
+- Common routing-policy interface
+- Direct Delivery
+- Epidemic Routing
+- Spray-and-Wait
+- PRoPHET
+- Baseline behavior documentation
+
+### Person 3: Testing and Phoenix Integration
+
+Responsible for:
+
+- Functional correctness tests
+- Baseline-correctness tests
+- Integration tests
+- Negative and restart tests
+- Initial Phoenix routing-policy integration
+- Demo verification
+
+### Person 4: Emulator and Experiments
+
+Responsible for:
+
+- Contact-trace emulator
+- Workload generation
+- Multi-node scenario execution
+- Metrics collection
+- Experiment output
+- Initial plots
+
+## Git Rules
+
+All contributors must follow these rules:
+
+- Do not push directly to `main`.
+- Create a separate branch for every task.
+- Open a pull request for every change.
+- Request at least one teammate review.
+- Run tests and Ruff before requesting review.
+- Resolve review comments before merging.
+- Keep pull requests small and focused.
+- Do not force-push shared branches.
+- Do not commit passwords, tokens, or secrets.
+- Do not commit `.venv`.
+- Do not commit runtime SQLite databases.
+- Do not commit temporary logs or cache directories.
+- Commit `pyproject.toml` and `uv.lock` together after dependency changes.
+
+## Day 8 Demonstration
+
+The core demonstration uses three nodes:
+
+```text
+Node A → Node B → Node C
+```
+
+Required sequence:
+
+1. Node A creates a message addressed to Node C.
+2. Node C is initially unavailable.
+3. Node A contacts Node B.
+4. Node A transfers the message to Node B.
+5. Node A and Node B disconnect.
+6. Node B stores the message persistently.
+7. Node B is stopped and restarted.
+8. Node B still contains the message after restart.
+9. Node B later contacts Node C.
+10. Node B forwards the message to Node C.
+11. Node C records the delivery.
+12. Node C creates a delivery receipt.
+13. The receipt propagates to remove obsolete copies.
+14. Replaying the message does not cause duplicate delivery.
+
+## Milestone 1 Acceptance Checklist
+
+The system is demo-ready when:
+
+- [ ] A fresh clone can be set up using `uv sync --locked`
+- [ ] Python 3.14 is used consistently
+- [ ] The Phoenix package imports successfully
+- [ ] All automated tests pass
+- [ ] Ruff checks pass
+- [ ] Message IDs are unique
+- [ ] TTL expiry works
+- [ ] Messages persist after process restart
+- [ ] Duplicate messages are suppressed
+- [ ] Buffer limits are enforced
+- [ ] Length-prefixed framing handles fragmented TCP reads
+- [ ] TCP communication works between separate processes
+- [ ] Delivery receipts are generated and persisted
+- [ ] Contact traces can control simulated contacts
+- [ ] Multi-hop store-carry-forward delivery works
+- [ ] Direct Delivery behaves correctly
+- [ ] Epidemic Routing behaves correctly
+- [ ] Spray-and-Wait behaves correctly
+- [ ] PRoPHET behaves correctly
+- [ ] The Node A → Node B → Node C demonstration works
+
+## Out of Scope for Milestone 1
+
+Do not spend sprint time on:
+
+- BLE
+- ESP32
+- Android applications
+- iOS applications
+- Machine learning
+- Neural-network routing
+- Fancy dashboards
+- Cloud deployment
+- Docker infrastructure
+- Full BPv7 implementation
+- Complex group messaging
+- Encryption infrastructure
+- User authentication
+- Production-grade discovery protocols
+- Large-scale user interfaces
+
+The priority is a correct, testable and demonstrable DTN core with baseline routing protocols.
