@@ -1,15 +1,18 @@
 """Simulation event loop, capacity accounting, and trace replay engine."""
 
+import argparse
 import heapq
 import logging
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from phoenix.experiments.metrics import MetricsCollector
+from phoenix.experiments.plots import plot_delivery_ratio
 from phoenix.simulator.contacts import ContactEvent, ContactEventType, load_contact_trace
-from phoenix.simulator.workload import WorkloadItem
+from phoenix.simulator.workload import WorkloadItem, generate_workload
 
 logger = logging.getLogger(__name__)
 
@@ -147,3 +150,68 @@ class SimulationRunner:
                 self._custom_event_handlers[sim_ev.event_type](sim_ev)
 
         return self.metrics
+
+
+def main(args: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Phoenix DTN Contact Trace Emulator CLI")
+    parser.add_argument(
+        "--trace",
+        type=str,
+        default="scenarios/three_node_chain.csv",
+        help="Path to CSV contact trace",
+    )
+    parser.add_argument(
+        "--workload-count", type=int, default=5, help="Number of workload messages to generate"
+    )
+    parser.add_argument(
+        "--seed", type=int, default=42, help="Fixed random seed for deterministic workload"
+    )
+    parser.add_argument(
+        "--output-csv", type=str, default=None, help="Path to export CSV metrics summary"
+    )
+    parser.add_argument(
+        "--output-plot", type=str, default=None, help="Path to export PNG performance plot"
+    )
+    parser.add_argument(
+        "-v", "--verbose", action="store_true", help="Print detailed event log to console"
+    )
+
+    parsed_args = parser.parse_args(args)
+
+    runner = SimulationRunner()
+    runner.schedule_contact_events(parsed_args.trace)
+
+    nodes = ["node-A", "node-B", "node-C"]
+    workload = generate_workload(
+        nodes=nodes, count=parsed_args.workload_count, seed=parsed_args.seed
+    )
+    runner.schedule_workload(workload)
+
+    metrics = runner.run()
+
+    if parsed_args.verbose:
+        print("\n--- Simulation Event Timeline ---")
+        for log_line in runner.event_log:
+            print(log_line)
+
+    print("\n--- Simulation Summary ---")
+    summary = metrics.summary()
+    for key, value in summary.items():
+        print(f"  {key}: {value}")
+
+    if parsed_args.output_csv:
+        metrics.export_summary_csv(parsed_args.output_csv)
+        print(f"\n[+] Exported summary CSV to {parsed_args.output_csv}")
+
+    if parsed_args.output_plot:
+        import pandas as pd
+
+        df = pd.DataFrame([{"policy": "Direct/Baseline", "delivery_ratio": metrics.delivery_ratio}])
+        plot_delivery_ratio(df, parsed_args.output_plot)
+        print(f"[+] Exported performance plot to {parsed_args.output_plot}")
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
