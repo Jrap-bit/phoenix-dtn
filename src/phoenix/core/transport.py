@@ -13,7 +13,6 @@ from phoenix.core.framing import (
     write_frame,
 )
 
-
 FrameHandler = Callable[[str, dict[str, Any]], Awaitable[None]]
 
 
@@ -109,16 +108,12 @@ class TCPTransport:
         try:
             reader, writer = await asyncio.open_connection(host, port)
         except OSError as exc:
-            raise TransportError(
-                f"could not connect to peer {peer_id}"
-            ) from exc
+            raise TransportError(f"could not connect to peer {peer_id}") from exc
 
         self._writers[peer_id] = writer
         self._locks[peer_id] = asyncio.Lock()
 
-        task = asyncio.create_task(
-            self._read_loop(peer_id, reader, writer)
-        )
+        task = asyncio.create_task(self._read_loop(peer_id, reader, writer))
         self._track_task(task)
 
         await self._send_raw(
@@ -142,9 +137,7 @@ class TCPTransport:
         writer = self._writers.get(peer_id)
 
         if writer is None:
-            raise PeerNotConnectedError(
-                f"peer is not connected: {peer_id}"
-            )
+            raise PeerNotConnectedError(f"peer is not connected: {peer_id}")
 
         lock = self._locks.setdefault(peer_id, asyncio.Lock())
 
@@ -206,9 +199,7 @@ class TCPTransport:
     ) -> None:
         """Handle an incoming TCP connection."""
 
-        task = asyncio.create_task(
-            self._read_loop(None, reader, writer)
-        )
+        task = asyncio.create_task(self._read_loop(None, reader, writer))
         self._track_task(task)
 
     async def _read_loop(
@@ -282,9 +273,7 @@ class TCPTransport:
         """Extract a peer ID from the first HELLO frame."""
 
         if frame.get("type") != "HELLO":
-            raise TransportError(
-                "first frame from a peer must be HELLO"
-            )
+            raise TransportError("first frame from a peer must be HELLO")
 
         body = frame.get("body")
 
@@ -294,9 +283,7 @@ class TCPTransport:
         peer_id = body.get("node_id")
 
         if not isinstance(peer_id, str) or not peer_id.strip():
-            raise TransportError(
-                "HELLO must contain a non-empty node_id"
-            )
+            raise TransportError("HELLO must contain a non-empty node_id")
 
         return peer_id
 

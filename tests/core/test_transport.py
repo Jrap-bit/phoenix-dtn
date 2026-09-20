@@ -44,18 +44,13 @@ async def test_two_transports_exchange_frames() -> None:
         )
 
         for _ in range(20):
-            if any(
-                frame.get("type") == "MESSAGE"
-                for _, frame in received_by_b
-            ):
+            if any(frame.get("type") == "MESSAGE" for _, frame in received_by_b):
                 break
 
             await asyncio.sleep(0.01)
 
         message_frames = [
-            (peer, frame)
-            for peer, frame in received_by_b
-            if frame.get("type") == "MESSAGE"
+            (peer, frame) for peer, frame in received_by_b if frame.get("type") == "MESSAGE"
         ]
 
         assert message_frames == [
