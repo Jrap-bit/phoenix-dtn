@@ -7,6 +7,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from types import TracebackType
+from typing import Self
 
 from phoenix.core.message import Message, Receipt
 
@@ -385,7 +386,7 @@ class MessageStore:
 
         self._connection.close()
 
-    def __enter__(self) -> MessageStore:
+    def __enter__(self) -> Self:
         """Return this store for context-manager use."""
 
         return self

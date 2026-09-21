@@ -5,20 +5,19 @@ from .base import (
     RoutingPolicy,
     Transfer,
 )
-
 from .direct import DirectDelivery
 from .epidemic import EpidemicRouting
-from .spray_wait import SprayAndWait
 from .prophet import ProphetRouting
+from .spray_wait import SprayAndWait
 
 __all__ = [
+    "DirectDelivery",
+    "EpidemicRouting",
     "LocalState",
     "MessageView",
     "PeerSummary",
-    "RoutingPolicy",
-    "Transfer",
-    "DirectDelivery",
-    "EpidemicRouting",
-    "SprayAndWait",
     "ProphetRouting",
+    "RoutingPolicy",
+    "SprayAndWait",
+    "Transfer",
 ]

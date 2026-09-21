@@ -1,14 +1,14 @@
-# run "uv run pytest -v tests/routing/test_routing.py" 
+# run "uv run pytest -v tests/routing/test_routing.py"
 # for verification (all passed locally)
 
 from phoenix.routing import (
     DirectDelivery,
+    EpidemicRouting,
     LocalState,
     MessageView,
     PeerSummary,
-    EpidemicRouting,
-    SprayAndWait,
     ProphetRouting,
+    SprayAndWait,
 )
 
 
@@ -568,6 +568,7 @@ def test_prophet_respects_capacity():
 
     assert len(transfers) == 2
 
+
 def test_direct_delivery_does_not_send_to_relay():
     policy = DirectDelivery()
 
@@ -589,6 +590,7 @@ def test_direct_delivery_does_not_send_to_relay():
     )
 
     assert transfers == []
+
 
 def test_direct_delivery_sends_to_destination():
     policy = DirectDelivery()
@@ -614,6 +616,7 @@ def test_direct_delivery_sends_to_destination():
     assert transfers[0].message_id == "M1"
     assert transfers[0].peer_id == "B"
     assert transfers[0].reason == "peer_is_destination"
+
 
 def test_direct_delivery_respects_capacity():
     policy = DirectDelivery()
@@ -642,6 +645,7 @@ def test_direct_delivery_respects_capacity():
     )
 
     assert len(transfers) == 2
+
 
 def test_expired_message_is_not_transferred():
     policy = DirectDelivery()
@@ -673,6 +677,7 @@ def test_expired_message_is_not_transferred():
 
     assert transfers == []
 
+
 def test_epidemic_sends_missing_message():
 
     policy = EpidemicRouting()
@@ -698,12 +703,10 @@ def test_epidemic_sends_missing_message():
         now=100,
     )
 
-    ids = {
-        transfer.message_id
-        for transfer in transfers
-    }
+    ids = {transfer.message_id for transfer in transfers}
 
     assert ids == {"M1", "M3"}
+
 
 def test_epidemic_does_not_send_duplicate():
 

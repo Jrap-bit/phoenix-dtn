@@ -51,13 +51,9 @@ class ProphetRouting(RoutingPolicy):
     toward the message destination.
     """
 
-    config: ProphetConfig = field(
-        default_factory=ProphetConfig
-    )
+    config: ProphetConfig = field(default_factory=ProphetConfig)
 
-    predictability: dict[str, float] = field(
-        default_factory=dict
-    )
+    predictability: dict[str, float] = field(default_factory=dict)
 
     _last_aged_at: float | None = None
 
@@ -78,21 +74,17 @@ class ProphetRouting(RoutingPolicy):
         if elapsed < self.config.aging_interval:
             return
 
-        intervals = int(
-            elapsed / self.config.aging_interval
-        )
+        intervals = int(elapsed / self.config.aging_interval)
 
         if intervals <= 0:
             return
 
-        factor = self.config.gamma ** intervals
+        factor = self.config.gamma**intervals
 
         for node_id in list(self.predictability):
             self.predictability[node_id] *= factor
 
-        self._last_aged_at += (
-            intervals * self.config.aging_interval
-        )
+        self._last_aged_at += intervals * self.config.aging_interval
 
     def _direct_encounter_update(
         self,
@@ -101,11 +93,7 @@ class ProphetRouting(RoutingPolicy):
 
         old_probability = self.get_predictability(peer_id)
 
-        updated_probability = (
-            old_probability
-            + (1.0 - old_probability)
-            * self.config.p_init
-        )
+        updated_probability = old_probability + (1.0 - old_probability) * self.config.p_init
 
         self.predictability[peer_id] = min(
             1.0,
@@ -117,24 +105,17 @@ class ProphetRouting(RoutingPolicy):
         peer_summary: PeerSummary,
     ) -> None:
 
-        peer_probability = self.get_predictability(
-            peer_summary.peer_id
-        )
+        peer_probability = self.get_predictability(peer_summary.peer_id)
 
         if peer_probability <= 0:
             return
 
-        for destination, peer_to_destination in (
-            (peer_summary.predictability or {}).items()
-        ):
+        for destination, peer_to_destination in (peer_summary.predictability or {}).items():
             current = self.get_predictability(destination)
 
             candidate = (
                 current
-                + (1.0 - current)
-                * peer_probability
-                * peer_to_destination
-                * self.config.beta
+                + (1.0 - current) * peer_probability * peer_to_destination * self.config.beta
             )
 
             self.predictability[destination] = min(
@@ -152,14 +133,10 @@ class ProphetRouting(RoutingPolicy):
         self._age(now)
 
         # Encounter update.
-        self._direct_encounter_update(
-            peer_summary.peer_id
-        )
+        self._direct_encounter_update(peer_summary.peer_id)
 
         # Transitivity update.
-        self._transitivity_update(
-            peer_summary
-        )
+        self._transitivity_update(peer_summary)
 
     def select_transfers(
         self,
@@ -177,7 +154,6 @@ class ProphetRouting(RoutingPolicy):
         transfers: list[Transfer] = []
 
         for message in local_state.pending_messages(now):
-
             destination = message.destination_id
 
             # Direct delivery is always valid.
@@ -191,13 +167,9 @@ class ProphetRouting(RoutingPolicy):
                 )
 
             else:
-                local_probability = (
-                    self.get_predictability(destination)
-                )
+                local_probability = self.get_predictability(destination)
 
-                peer_probability = (
-                    peer_summary.probability_for(destination)
-                )
+                peer_probability = peer_summary.probability_for(destination)
 
                 # Forward only if peer has better
                 # delivery predictability.
@@ -206,10 +178,7 @@ class ProphetRouting(RoutingPolicy):
                         Transfer(
                             message_id=message.message_id,
                             peer_id=peer_summary.peer_id,
-                            reason=(
-                                "peer_has_better_destination"
-                                "_predictability"
-                            ),
+                            reason=("peer_has_better_destination_predictability"),
                         )
                     )
 

@@ -41,7 +41,6 @@ class DirectDelivery(RoutingPolicy):
         transfers: list[Transfer] = []
 
         for message in local_state.pending_messages(now):
-
             # Core rule:
             # Only send when peer IS the destination.
             if message.destination_id != peer_summary.peer_id:

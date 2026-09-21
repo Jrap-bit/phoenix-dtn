@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol, Sequence
+from typing import Protocol
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,11 +58,7 @@ class LocalState:
     messages: tuple[MessageView, ...]
 
     def pending_messages(self, now: float) -> tuple[MessageView, ...]:
-        return tuple(
-            message
-            for message in self.messages
-            if not message.is_expired(now)
-        )
+        return tuple(message for message in self.messages if not message.is_expired(now))
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,8 +87,7 @@ class RoutingPolicy(Protocol):
         local_state: LocalState,
         peer_summary: PeerSummary,
         now: float,
-    ) -> None:
-        ...
+    ) -> None: ...
 
     def select_transfers(
         self,
@@ -100,28 +95,24 @@ class RoutingPolicy(Protocol):
         peer_summary: PeerSummary,
         capacity: int,
         now: float,
-    ) -> list[Transfer]:
-        ...
+    ) -> list[Transfer]: ...
 
     def on_message_received(
         self,
         message: MessageView,
         from_peer: str,
         now: float,
-    ) -> None:
-        ...
+    ) -> None: ...
 
     def on_receipt(
         self,
         receipt: object,
         from_peer: str,
         now: float,
-    ) -> None:
-        ...
+    ) -> None: ...
 
     def on_contact_down(
         self,
         peer_id: str,
         now: float,
-    ) -> None:
-        ...
+    ) -> None: ...

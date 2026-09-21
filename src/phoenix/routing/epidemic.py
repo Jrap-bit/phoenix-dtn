@@ -40,7 +40,6 @@ class EpidemicRouting(RoutingPolicy):
         transfers: list[Transfer] = []
 
         for message in local_state.pending_messages(now):
-
             # Never send something the peer already owns.
             if peer_summary.has_message(message.message_id):
                 continue

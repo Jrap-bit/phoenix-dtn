@@ -61,7 +61,6 @@ class SprayAndWait(RoutingPolicy):
         transfers: list[Transfer] = []
 
         for message in local_state.pending_messages(now):
-
             tokens = self._tokens_for(message.message_id)
 
             # Wait phase:
@@ -90,8 +89,7 @@ class SprayAndWait(RoutingPolicy):
             send_tokens = tokens // 2
 
             # Sender must retain at least one token.
-            if send_tokens < 1:
-                send_tokens = 1
+            send_tokens = max(send_tokens, 1)
 
             remaining_tokens = tokens - send_tokens
 
