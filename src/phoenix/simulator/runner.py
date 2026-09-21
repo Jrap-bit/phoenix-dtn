@@ -6,6 +6,7 @@ import logging
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from itertools import count
 from pathlib import Path
 from typing import Any
 
@@ -16,11 +17,18 @@ from phoenix.simulator.workload import WorkloadItem, generate_workload
 
 logger = logging.getLogger(__name__)
 
+_event_sequence = count()
+
 
 @dataclass(order=True)
 class SimulationEvent:
     time: float
-    priority: int  # Lower number = higher priority at same timestamp
+    priority: int  # Lower number runs first at the same timestamp.
+    sequence: int = field(
+        default_factory=lambda: next(_event_sequence),
+        init=False,
+        repr=False,
+    )
     event_type: str = field(compare=False)
     data: Any = field(compare=False)
 
@@ -48,10 +56,14 @@ class ActiveContact:
         return max(0, self.max_transfer_bytes(current_time) - self.bytes_transferred)
 
     def consume_bytes(self, num_bytes: int, current_time: float) -> bool:
-        """Attempts to consume transfer capacity. Returns True if successful."""
+        """Consume available capacity, rejecting negative transfer sizes."""
+        if num_bytes < 0:
+            raise ValueError("Transfer size must not be negative.")
+
         if num_bytes <= self.remaining_bytes(current_time):
             self.bytes_transferred += num_bytes
             return True
+
         return False
 
 
