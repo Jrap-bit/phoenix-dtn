@@ -22,6 +22,8 @@ class WorkloadItem:
             raise ValueError(f"Creation time cannot be negative: {self.creation_time}")
         if self.ttl_seconds <= 0:
             raise ValueError(f"TTL must be positive: {self.ttl_seconds}")
+        if self.payload_size < 0:
+            raise ValueError("Payload size must not be negative.")
         if self.priority not in (0, 1, 2):
             raise ValueError(f"Priority must be 0, 1, or 2. Found: {self.priority}")
 
