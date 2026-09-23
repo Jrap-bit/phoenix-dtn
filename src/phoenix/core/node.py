@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from typing import Any
 
+from phoenix.core.framing import PROTOCOL_VERSION, FrameType, validate_frame
 from phoenix.core.message import Message, Receipt
 from phoenix.core.storage import MessageStore
 from phoenix.core.transport import Transport
@@ -16,6 +19,10 @@ class NodeError(Exception):
 
 class MessageNotFoundError(NodeError):
     """Raised when a requested message is not stored."""
+
+
+class MessageExpiredError(NodeError):
+    """Raised when code attempts to forward an expired message."""
 
 
 FrameObserver = Callable[
@@ -34,6 +41,7 @@ class Node:
         store: MessageStore,
         transport: Transport,
         observer: FrameObserver | None = None,
+        clock: Callable[[], float] = time.time,
     ) -> None:
         if not node_id.strip():
             raise ValueError("node_id cannot be empty")
@@ -42,6 +50,7 @@ class Node:
         self.store = store
         self.transport = transport
         self.observer = observer
+        self.clock = clock
         self._started = False
 
     async def start(self) -> None:
@@ -80,6 +89,7 @@ class Node:
             ttl_seconds=ttl_seconds,
             priority=priority,
             copy_tokens=copy_tokens,
+            now=self.clock(),
         )
 
         self.store.put_message(message)
@@ -97,9 +107,15 @@ class Node:
         if message is None:
             raise MessageNotFoundError(message_id)
 
+        now = self.clock()
+        if message.is_expired(now):
+            self.store.delete_expired(now)
+            raise MessageExpiredError(message_id)
+
+        forwarded = replace(message, hop_count=message.hop_count + 1)
         await self.transport.send(
             peer_id,
-            self._message_frame(message),
+            self._message_frame(forwarded),
         )
 
     async def _handle_frame(
@@ -109,7 +125,8 @@ class Node:
     ) -> None:
         """Handle one frame received from a peer."""
 
-        frame_type = frame.get("type")
+        validate_frame(frame)
+        frame_type = frame.get("frame_type")
 
         if frame_type == "HELLO":
             return
@@ -118,6 +135,10 @@ class Node:
             await self._handle_message_frame(peer_id, frame)
         elif frame_type == "RECEIPT":
             self._handle_receipt_frame(frame)
+        elif frame_type in ("INVENTORY", "ERROR"):
+            # Control frames carry no core state yet, but observers may use
+            # them for discovery, routing, or diagnostics.
+            pass
         else:
             raise NodeError(f"unsupported frame type: {frame_type}")
 
@@ -143,6 +164,9 @@ class Node:
 
         message = Message.from_dict(message_data)
 
+        if message.is_expired(self.clock()):
+            return
+
         if self.store.has_seen(message.message_id):
             return
 
@@ -153,6 +177,7 @@ class Node:
                 message_id=message.message_id,
                 destination_id=self.node_id,
                 reporting_node_id=self.node_id,
+                delivered_at=self.clock(),
             )
 
             self.store.record_receipt(receipt)
@@ -179,6 +204,11 @@ class Node:
             raise NodeError("RECEIPT frame must contain a receipt")
 
         receipt = Receipt.from_dict(receipt_data)
+        message = self.store.get_message(receipt.message_id)
+        if message is not None and receipt.destination_id != message.destination_id:
+            raise NodeError("receipt destination does not match the stored message")
+        if receipt.reporting_node_id != receipt.destination_id:
+            raise NodeError("receipt must be reported by the destination node")
         self.store.record_receipt(receipt)
 
     def _message_frame(
@@ -188,8 +218,8 @@ class Node:
         """Build a network frame containing a message."""
 
         return {
-            "version": 1,
-            "type": "MESSAGE",
+            "protocol_version": PROTOCOL_VERSION,
+            "frame_type": FrameType.MESSAGE,
             "sender_id": self.node_id,
             "body": {"message": message.to_dict()},
         }
@@ -201,8 +231,8 @@ class Node:
         """Build a network frame containing a receipt."""
 
         return {
-            "version": 1,
-            "type": "RECEIPT",
+            "protocol_version": PROTOCOL_VERSION,
+            "frame_type": FrameType.RECEIPT,
             "sender_id": self.node_id,
             "body": {"receipt": receipt.to_dict()},
         }

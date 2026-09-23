@@ -36,29 +36,29 @@ async def test_two_transports_exchange_frames() -> None:
         await transport_a.send(
             "node-B",
             {
-                "version": 1,
-                "type": "MESSAGE",
+                "protocol_version": 1,
+                "frame_type": "MESSAGE",
                 "sender_id": "node-A",
                 "body": {"text": "hello"},
             },
         )
 
         for _ in range(20):
-            if any(frame.get("type") == "MESSAGE" for _, frame in received_by_b):
+            if any(frame.get("frame_type") == "MESSAGE" for _, frame in received_by_b):
                 break
 
             await asyncio.sleep(0.01)
 
         message_frames = [
-            (peer, frame) for peer, frame in received_by_b if frame.get("type") == "MESSAGE"
+            (peer, frame) for peer, frame in received_by_b if frame.get("frame_type") == "MESSAGE"
         ]
 
         assert message_frames == [
             (
                 "node-A",
                 {
-                    "version": 1,
-                    "type": "MESSAGE",
+                    "protocol_version": 1,
+                    "frame_type": "MESSAGE",
                     "sender_id": "node-A",
                     "body": {"text": "hello"},
                 },
@@ -78,7 +78,12 @@ async def test_sending_without_connection_fails() -> None:
         with pytest.raises(PeerNotConnectedError):
             await transport.send(
                 "node-B",
-                {"version": 1, "type": "HELLO", "body": {}},
+                {
+                    "protocol_version": 1,
+                    "frame_type": "HELLO",
+                    "sender_id": "node-A",
+                    "body": {},
+                },
             )
     finally:
         await transport.stop()
@@ -108,8 +113,9 @@ async def test_invalid_first_frame_closes_connection() -> None:
         await write_frame(
             writer,
             {
-                "version": 1,
-                "type": "MESSAGE",
+                "protocol_version": 1,
+                "frame_type": "MESSAGE",
+                "sender_id": "node-A",
                 "body": {},
             },
         )

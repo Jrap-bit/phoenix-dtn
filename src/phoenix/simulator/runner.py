@@ -57,7 +57,7 @@ class ActiveContact:
         return max(0.0, current_time - self.start_time)
 
     def max_transfer_bytes(self, current_time: float) -> int:
-        """Calculates maximum printable bytes over contact duration: (bps * duration) / 8."""
+        """Calculate transferable bytes over the elapsed contact duration."""
         dur = self.duration(current_time)
         return int((self.bandwidth_bps * dur) / 8)
 
@@ -75,6 +75,15 @@ class ActiveContact:
             return True
 
         return False
+
+
+@dataclass(frozen=True, slots=True)
+class SimulationReceipt:
+    """Minimal receipt view propagated by the in-memory emulator."""
+
+    message_id: str
+    destination_id: str
+    delivered_at: float
 
 
 def create_routing_policy(name: str) -> RoutingPolicy:
@@ -116,6 +125,8 @@ class SimulationRunner:
         self.node_created_times: dict[str, float] = {}
         self.node_priorities: dict[str, int] = {}
         self.delivered_message_ids: set[str] = set()
+        self._scheduled_workload_ids: set[str] = set()
+        self._expired_counted: set[str] = set()
 
     def _get_policy_for_node(self, node_id: str) -> RoutingPolicy:
         if node_id not in self.node_policies:
@@ -127,12 +138,18 @@ class SimulationRunner:
             self.node_buffers[node_id] = {}
         self._get_policy_for_node(node_id)
 
+    @staticmethod
+    def _contact_key(node_a: str, node_b: str) -> tuple[str, str]:
+        """Return the canonical key for an unordered node pair."""
+        return tuple(sorted((node_a, node_b)))
+
     def schedule_contact_events(self, trace_path: str | Path) -> None:
         """Loads CSV contact trace and pushes events into priority queue."""
         events = load_contact_trace(trace_path)
         for ev in events:
             self._ensure_node(ev.node_a)
             self._ensure_node(ev.node_b)
+            # Close an old window before opening a new one at the same time.
             prio = 1 if ev.event_type == ContactEventType.CONTACT_DOWN else 2
             sim_ev = SimulationEvent(
                 time=ev.time,
@@ -145,6 +162,9 @@ class SimulationRunner:
     def schedule_workload(self, workload: list[WorkloadItem]) -> None:
         """Pushes message workload creation events into priority queue."""
         for item in workload:
+            if item.workload_id in self._scheduled_workload_ids:
+                raise ValueError(f"duplicate workload_id: {item.workload_id}")
+            self._scheduled_workload_ids.add(item.workload_id)
             self._ensure_node(item.source_id)
             self._ensure_node(item.destination_id)
             sim_ev = SimulationEvent(
@@ -161,10 +181,11 @@ class SimulationRunner:
         self._custom_event_handlers[event_type] = handler
 
     def handle_contact_event(self, event: ContactEvent) -> None:
-        pair = tuple(sorted([event.node_a, event.node_b]))
-        node_key: tuple[str, str] = (pair[0], pair[1])
+        node_key = self._contact_key(event.node_a, event.node_b)
 
         if event.event_type == ContactEventType.CONTACT_UP:
+            if node_key in self.active_contacts:
+                raise ValueError(f"contact is already active: {event.node_a} <-> {event.node_b}")
             active = ActiveContact(
                 node_a=event.node_a,
                 node_b=event.node_b,
@@ -176,12 +197,19 @@ class SimulationRunner:
             self.event_log.append(log_msg)
             logger.info(log_msg)
 
-            # Process policy routing transfers during contact up
-            self._process_contact_transfers(active, event.time)
+            # Policies learn that the contact opened immediately. Transfers
+            # are evaluated later, once elapsed time provides byte capacity.
+            self._notify_contact_up(active, event.time)
 
         elif event.event_type == ContactEventType.CONTACT_DOWN:
             active = self.active_contacts.pop(node_key, None)
-            total_bytes = active.bytes_transferred if active else 0
+            if active is None:
+                raise ValueError(
+                    f"CONTACT_DOWN has no matching CONTACT_UP: {event.node_a} <-> {event.node_b}"
+                )
+
+            self._process_contact_transfers(active, event.time)
+            total_bytes = active.bytes_transferred
 
             # Notify routing policies of contact down
             policy_a = self._get_policy_for_node(event.node_a)
@@ -193,8 +221,38 @@ class SimulationRunner:
             self.event_log.append(log_msg)
             logger.info(log_msg)
 
+    def _notify_contact_up(self, contact: ActiveContact, now: float) -> None:
+        """Notify both policies using peer-state snapshots from before updates."""
+        nodes = [(contact.node_a, contact.node_b), (contact.node_b, contact.node_a)]
+
+        summaries = {
+            (sender_id, receiver_id): self._peer_summary(receiver_id)
+            for sender_id, receiver_id in nodes
+        }
+
+        for sender_id, receiver_id in nodes:
+            sender_buffer = self.node_buffers.get(sender_id, {})
+            policy = self._get_policy_for_node(sender_id)
+
+            messages_tuple = tuple(sender_buffer.values())
+            local_state = LocalState(node_id=sender_id, messages=messages_tuple)
+            policy.on_contact_up(local_state, summaries[(sender_id, receiver_id)], now)
+
+    def _peer_summary(self, peer_id: str) -> PeerSummary:
+        """Build the inventory and routing state advertised by a peer."""
+        peer_policy = self._get_policy_for_node(peer_id)
+        predictability = None
+        if isinstance(peer_policy, ProphetRouting):
+            predictability = dict(peer_policy.predictability)
+
+        return PeerSummary(
+            peer_id=peer_id,
+            inventory=frozenset(self.node_buffers.get(peer_id, {})),
+            predictability=predictability,
+        )
+
     def _process_contact_transfers(self, contact: ActiveContact, now: float) -> None:
-        """Executes transfer selections for both directional pairs during contact."""
+        """Execute policy decisions within the contact's actual byte budget."""
         nodes = [(contact.node_a, contact.node_b), (contact.node_b, contact.node_a)]
 
         for sender_id, receiver_id in nodes:
@@ -205,34 +263,36 @@ class SimulationRunner:
             messages_tuple = tuple(sender_buffer.values())
             local_state = LocalState(node_id=sender_id, messages=messages_tuple)
 
-            peer_inventory = frozenset(receiver_buffer.keys())
-            peer_summary = PeerSummary(peer_id=receiver_id, inventory=peer_inventory)
-
-            # Notify policy of contact up
-            policy.on_contact_up(local_state, peer_summary, now)
+            peer_summary = self._peer_summary(receiver_id)
 
             # Select transfers up to remaining contact capacity
             cap_bytes = contact.remaining_bytes(now)
             if cap_bytes <= 0:
                 continue
 
-            transfers = policy.select_transfers(local_state, peer_summary, cap_bytes, now)
+            # Policy capacity is a decision-count limit. The runner below is
+            # authoritative for byte capacity using each real payload size.
+            transfers = policy.select_transfers(
+                local_state, peer_summary, capacity=len(messages_tuple), now=now
+            )
 
             for tr in transfers:
                 msg = sender_buffer.get(tr.message_id)
                 if msg is None or msg.is_expired(now):
                     continue
 
-                if msg.payload_size > contact.remaining_bytes(now):
-                    break  # Contact bandwidth full
+                if tr.message_id in receiver_buffer:
+                    continue
 
-                is_dup = tr.message_id in receiver_buffer
+                if msg.payload_size > contact.remaining_bytes(now):
+                    continue
+
                 contact.consume_bytes(msg.payload_size, now)
-                self.metrics.record_forwarded(msg.message_id, msg.payload_size, is_duplicate=is_dup)
+                self.metrics.record_forwarded(msg.message_id, msg.payload_size, is_duplicate=False)
 
                 # Store copy at receiver node
                 new_tokens = (
-                    tr.copy_tokens_after if tr.copy_tokens_after is not None else msg.copy_tokens
+                    tr.copy_tokens_sent if tr.copy_tokens_sent is not None else msg.copy_tokens
                 )
                 rx_msg = MessageView(
                     message_id=msg.message_id,
@@ -240,6 +300,7 @@ class SimulationRunner:
                     destination_id=msg.destination_id,
                     payload_size=msg.payload_size,
                     expires_at=msg.expires_at,
+                    priority=msg.priority,
                     copy_tokens=new_tokens,
                     hop_count=msg.hop_count + 1,
                 )
@@ -248,6 +309,10 @@ class SimulationRunner:
                 # Notify receiver policy of message receipt
                 rx_policy = self._get_policy_for_node(receiver_id)
                 rx_policy.on_message_received(rx_msg, from_peer=sender_id, now=now)
+
+                on_sent = getattr(policy, "on_message_sent", None)
+                if on_sent is not None and tr.copy_tokens_after is not None:
+                    on_sent(tr.message_id, tr.copy_tokens_after)
 
                 log_msg = (
                     f"[{now:.1f}s] [TRANSFER] {sender_id} -> {receiver_id} | "
@@ -277,8 +342,21 @@ class SimulationRunner:
                     )
                     self.event_log.append(del_log)
                     logger.info(del_log)
+                    self._apply_delivery_receipt(msg.message_id, receiver_id, now)
+
+    def _apply_delivery_receipt(self, message_id: str, destination_id: str, now: float) -> None:
+        """Propagate delivery knowledge and remove obsolete simulated copies."""
+        receipt = SimulationReceipt(message_id, destination_id, now)
+        for node_id, buffer in self.node_buffers.items():
+            buffer.pop(message_id, None)
+            self._get_policy_for_node(node_id).on_receipt(receipt, destination_id, now)
 
     def handle_workload_item(self, item: WorkloadItem) -> None:
+        """Inject a deterministic simulator-only message view.
+
+        Workload IDs are readable scenario labels, not core UUIDs. They remain
+        isolated from the wire and SQLite message model.
+        """
         self.metrics.record_created(message_id=item.workload_id, priority=item.priority)
         self.node_created_times[item.workload_id] = item.creation_time
         self.node_priorities[item.workload_id] = item.priority
@@ -289,6 +367,7 @@ class SimulationRunner:
             destination_id=item.destination_id,
             payload_size=item.payload_size,
             expires_at=item.creation_time + item.ttl_seconds,
+            priority=item.priority,
             copy_tokens=1,
             hop_count=0,
         )
@@ -301,6 +380,12 @@ class SimulationRunner:
         self.event_log.append(log_msg)
         logger.info(log_msg)
 
+        # A message created during an open contact can use capacity accrued up
+        # to its creation time instead of waiting until the contact closes.
+        for contact in list(self.active_contacts.values()):
+            if item.source_id in (contact.node_a, contact.node_b):
+                self._process_contact_transfers(contact, item.creation_time)
+
     def reset(self) -> None:
         """Resets all simulation state for clean replay across different routing policies."""
         self.event_queue.clear()
@@ -312,6 +397,8 @@ class SimulationRunner:
         self.node_created_times.clear()
         self.node_priorities.clear()
         self.delivered_message_ids.clear()
+        self._scheduled_workload_ids.clear()
+        self._expired_counted.clear()
         self.metrics = MetricsCollector()
 
     def run(self) -> MetricsCollector:
@@ -328,10 +415,15 @@ class SimulationRunner:
             if sim_ev.event_type in self._custom_event_handlers:
                 self._custom_event_handlers[sim_ev.event_type](sim_ev)
 
-        # Record expired undelivered messages
+        # A replicated message expires once logically, not once per node copy.
         for buffer in self.node_buffers.values():
             for msg_id, msg in buffer.items():
-                if msg.is_expired(self.current_time) and msg_id not in self.delivered_message_ids:
+                if (
+                    msg.is_expired(self.current_time)
+                    and msg_id not in self.delivered_message_ids
+                    and msg_id not in self._expired_counted
+                ):
+                    self._expired_counted.add(msg_id)
                     self.metrics.record_expired(msg_id)
 
         return self.metrics

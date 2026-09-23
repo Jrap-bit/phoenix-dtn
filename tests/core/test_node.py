@@ -4,7 +4,7 @@ from typing import Any
 import pytest
 
 from phoenix.core.message import Message
-from phoenix.core.node import Node
+from phoenix.core.node import MessageExpiredError, Node
 from phoenix.core.storage import MessageStore
 
 
@@ -48,6 +48,7 @@ def make_node(tmp_path: Path, node_id: str) -> tuple[Node, FakeTransport]:
         node_id,
         store=store,
         transport=transport,
+        clock=lambda: 1000.0,
     )
 
     return node, transport
@@ -87,8 +88,10 @@ async def test_node_sends_stored_message(tmp_path: Path) -> None:
         )
 
         assert transport.sent[0][0] == "node-B"
-        assert transport.sent[0][1]["type"] == "MESSAGE"
+        assert transport.sent[0][1]["frame_type"] == "MESSAGE"
         assert transport.sent[0][1]["body"]["message"]["message_id"] == message.message_id
+        assert transport.sent[0][1]["body"]["message"]["hop_count"] == 1
+        assert node.store.get_message(message.message_id).hop_count == 0
     finally:
         await node.stop()
 
@@ -110,8 +113,8 @@ async def test_destination_creates_receipt(tmp_path: Path) -> None:
         await node._handle_frame(
             "node-A",
             {
-                "version": 1,
-                "type": "MESSAGE",
+                "protocol_version": 1,
+                "frame_type": "MESSAGE",
                 "sender_id": "node-A",
                 "body": {"message": incoming_message.to_dict()},
             },
@@ -119,7 +122,7 @@ async def test_destination_creates_receipt(tmp_path: Path) -> None:
 
         assert node.store.has_receipt(incoming_message.message_id)
         assert transport.sent[0][0] == "node-A"
-        assert transport.sent[0][1]["type"] == "RECEIPT"
+        assert transport.sent[0][1]["frame_type"] == "RECEIPT"
     finally:
         await node.stop()
 
@@ -139,8 +142,8 @@ async def test_duplicate_message_is_ignored(tmp_path: Path) -> None:
 
     try:
         frame = {
-            "version": 1,
-            "type": "MESSAGE",
+            "protocol_version": 1,
+            "frame_type": "MESSAGE",
             "sender_id": "node-A",
             "body": {"message": incoming_message.to_dict()},
         }
@@ -152,3 +155,16 @@ async def test_duplicate_message_is_ignored(tmp_path: Path) -> None:
         assert transport.sent == []
     finally:
         await node.stop()
+
+
+@pytest.mark.asyncio
+async def test_node_does_not_send_expired_message(tmp_path: Path) -> None:
+    node, _transport = make_node(tmp_path, "node-A")
+    message = node.create_message(destination_id="node-B", payload="late", ttl_seconds=1)
+    node.clock = lambda: 1001.0
+
+    with pytest.raises(MessageExpiredError):
+        await node.send_stored_message("node-B", message.message_id)
+
+    assert not node.store.contains(message.message_id)
+    node.store.close()

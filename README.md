@@ -4,6 +4,36 @@ Phoenix is a disruption-tolerant networking system developed for the Advanced Co
 
 The system is designed to deliver messages when a continuous end-to-end network path may not exist. Nodes temporarily store messages, carry them while disconnected, and forward them when suitable contacts become available.
 
+## Quick Start
+
+```bash
+uv sync --locked
+uv run pytest -v
+uv run ruff check .
+uv run ruff format --check .
+```
+
+Run the deterministic routing-policy comparison:
+
+```bash
+uv run python -m phoenix.simulator.runner \
+  --trace scenarios/three_node_chain.csv \
+  --policy all
+```
+
+Run the live TCP A-to-B-to-C vertical slice:
+
+```bash
+uv run python -m phoenix.simulator.tcp_demo
+```
+
+These are intentionally separate execution paths today. The simulator evaluates routing policies
+and contact capacity deterministically in memory. The TCP demo proves framing, persistent SQLite
+storage, disconnection, later forwarding, and a one-hop delivery receipt, but its two forwarding
+choices are scripted. See [the interface contract](docs/interfaces.md) for the exact boundary and
+known limit. The document-to-code findings and deferred items are recorded in
+[the Milestone 1 audit](docs/milestone-1-audit.md).
+
 ## Milestone 1 Objective
 
 The objective of Milestone 1 is to build and demonstrate:
@@ -210,10 +240,10 @@ Run only the core tests:
 uv run pytest tests/core -v
 ```
 
-Run only the integration tests:
+Run only the simulator integration tests:
 
 ```bash
-uv run pytest tests/integration -v
+uv run pytest tests/simulator -v
 ```
 
 Run a specific test file:
@@ -417,8 +447,7 @@ phoenix-dtn/
 │       │   ├── direct.py
 │       │   ├── epidemic.py
 │       │   ├── spray_wait.py
-│       │   ├── prophet.py
-│       │   └── phoenix.py
+│       │   └── prophet.py
 │       ├── simulator/
 │       │   ├── __init__.py
 │       │   ├── contacts.py
@@ -430,7 +459,9 @@ phoenix-dtn/
 ├── tests/
 │   ├── __init__.py
 │   ├── core/
-│   └── integration/
+│   ├── routing/
+│   ├── simulator/
+│   └── experiments/
 ├── scenarios/
 ├── docs/
 │   └── interfaces.md
@@ -584,8 +615,8 @@ General frame structure:
 
 ```json
 {
-  "version": 1,
-  "type": "MESSAGE",
+  "protocol_version": 1,
+  "frame_type": "MESSAGE",
   "sender_id": "node-A",
   "body": {}
 }
@@ -732,3 +763,20 @@ Do not spend sprint time on:
 - Large-scale user interfaces
 
 The priority is a correct, testable and demonstrable DTN core with baseline routing protocols.
+
+## Current Scope Boundary
+
+Implemented and tested in Milestone 1:
+
+- Immutable messages and receipts, length-prefixed frames, SQLite persistence, TTL, duplicate
+  history, buffer limits, and asyncio TCP transport
+- Deterministic contact traces, workloads, byte-capacity accounting, metrics, and scenario tests
+- Direct Delivery, Epidemic, binary Spray-and-Wait, and basic PRoPHET policy modules
+- A scripted live TCP store-carry-forward demo and an in-memory policy-comparison CLI
+
+Not yet integrated or claimed as complete:
+
+- Automatic routing-policy decisions inside the live TCP `Node` path
+- A second transport adapter implementing the `Transport` protocol
+- The adaptive Phoenix policy, experiment matrix, failure injection, sensitivity analysis, and
+  ablations described for Milestone 2
