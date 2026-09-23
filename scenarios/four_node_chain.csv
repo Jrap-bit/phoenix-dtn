@@ -1,0 +1,7 @@
+event_id,event_type,time,node_a,node_b,bandwidth_bps
+evt-001,CONTACT_UP,0.0,node-A,node-B,1000000
+evt-002,CONTACT_DOWN,10.0,node-A,node-B,1000000
+evt-003,CONTACT_UP,20.0,node-B,node-C,1000000
+evt-004,CONTACT_DOWN,30.0,node-B,node-C,1000000
+evt-005,CONTACT_UP,40.0,node-C,node-D,1000000
+evt-006,CONTACT_DOWN,50.0,node-C,node-D,1000000

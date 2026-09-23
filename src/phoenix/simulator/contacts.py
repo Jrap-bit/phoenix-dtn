@@ -1,6 +1,7 @@
 """Contact trace loader and contact event data structures."""
 
 import csv
+import math
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -21,10 +22,14 @@ class ContactEvent:
     bandwidth_bps: int
 
     def __post_init__(self) -> None:
-        if self.time < 0:
+        if not self.event_id.strip():
+            raise ValueError("Event ID cannot be empty")
+        if not math.isfinite(self.time) or self.time < 0:
             raise ValueError(f"Event time cannot be negative: {self.time}")
-        if self.bandwidth_bps <= 0:
-            raise ValueError(f"Bandwidth must be positive: {self.bandwidth_bps}")
+        if not self.node_a.strip() or not self.node_b.strip():
+            raise ValueError("Contact node IDs cannot be empty")
+        if self.event_type == ContactEventType.CONTACT_UP and self.bandwidth_bps <= 0:
+            raise ValueError(f"Bandwidth must be positive for CONTACT_UP: {self.bandwidth_bps}")
         if self.node_a == self.node_b:
             raise ValueError(f"Self-contact between same node not allowed: {self.node_a}")
 
@@ -40,6 +45,7 @@ def load_contact_trace(filepath: str | Path) -> list[ContactEvent]:
         raise FileNotFoundError(f"Contact trace file not found: {path}")
 
     events: list[ContactEvent] = []
+    event_ids: set[str] = set()
     with path.open(mode="r", encoding="utf-8") as f:
         reader = csv.DictReader(f)
         required_fields = {"event_id", "event_type", "time", "node_a", "node_b", "bandwidth_bps"}
@@ -59,6 +65,9 @@ def load_contact_trace(filepath: str | Path) -> list[ContactEvent]:
                     node_b=row["node_b"].strip(),
                     bandwidth_bps=int(row["bandwidth_bps"]),
                 )
+                if event.event_id in event_ids:
+                    raise ValueError(f"Duplicate event_id: {event.event_id}")
+                event_ids.add(event.event_id)
                 events.append(event)
             except (KeyError, ValueError) as e:
                 raise ValueError(f"Invalid contact event on row {row_num}: {e}") from e

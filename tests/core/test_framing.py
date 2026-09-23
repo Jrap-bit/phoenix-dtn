@@ -17,8 +17,8 @@ from phoenix.core.framing import (
 
 def test_encode_and_decode_frame() -> None:
     original = {
-        "version": 1,
-        "type": "HELLO",
+        "protocol_version": 1,
+        "frame_type": "HELLO",
         "sender_id": "node-A",
         "body": {},
     }
@@ -31,8 +31,8 @@ def test_encode_and_decode_frame() -> None:
 
 def test_unicode_round_trip() -> None:
     original = {
-        "version": 1,
-        "type": "MESSAGE",
+        "protocol_version": 1,
+        "frame_type": "MESSAGE",
         "sender_id": "node-A",
         "body": {"payload": "Phoenix 🔥"},
     }
@@ -57,7 +57,7 @@ def test_rejects_non_object_json() -> None:
 
 
 def test_rejects_incorrect_declared_length() -> None:
-    payload = b'{"type":"HELLO"}'
+    payload = b'{"frame_type":"HELLO"}'
     data = struct.pack("!I", len(payload) + 10) + payload
 
     with pytest.raises(InvalidFrameError, match="does not match"):
@@ -65,17 +65,34 @@ def test_rejects_incorrect_declared_length() -> None:
 
 
 def test_rejects_oversized_outgoing_frame() -> None:
-    frame = {"payload": "x" * (MAX_FRAME_SIZE + 1)}
+    frame = {
+        "protocol_version": 1,
+        "frame_type": "MESSAGE",
+        "sender_id": "node-A",
+        "body": {"payload": "x" * (MAX_FRAME_SIZE + 1)},
+    }
 
     with pytest.raises(FrameTooLargeError):
+        encode_frame(frame)
+
+
+def test_rejects_unsupported_protocol_version() -> None:
+    frame = {
+        "protocol_version": 99,
+        "frame_type": "HELLO",
+        "sender_id": "node-A",
+        "body": {},
+    }
+
+    with pytest.raises(InvalidFrameError, match="protocol_version"):
         encode_frame(frame)
 
 
 @pytest.mark.asyncio
 async def test_reads_fragmented_frame() -> None:
     frame = {
-        "version": 1,
-        "type": "HELLO",
+        "protocol_version": 1,
+        "frame_type": "HELLO",
         "sender_id": "node-A",
         "body": {},
     }
@@ -99,8 +116,18 @@ async def test_reads_fragmented_frame() -> None:
 
 @pytest.mark.asyncio
 async def test_reads_consecutive_frames() -> None:
-    first = {"version": 1, "type": "HELLO", "body": {"node": "A"}}
-    second = {"version": 1, "type": "HELLO", "body": {"node": "B"}}
+    first = {
+        "protocol_version": 1,
+        "frame_type": "HELLO",
+        "sender_id": "node-A",
+        "body": {"node": "A"},
+    }
+    second = {
+        "protocol_version": 1,
+        "frame_type": "HELLO",
+        "sender_id": "node-B",
+        "body": {"node": "B"},
+    }
 
     reader = asyncio.StreamReader()
     reader.feed_data(encode_frame(first) + encode_frame(second))
@@ -131,7 +158,12 @@ async def test_rejects_oversized_incoming_frame() -> None:
 
 @pytest.mark.asyncio
 async def test_write_frame() -> None:
-    frame = {"version": 1, "type": "HELLO", "body": {}}
+    frame = {
+        "protocol_version": 1,
+        "frame_type": "HELLO",
+        "sender_id": "node-A",
+        "body": {},
+    }
     writer = FakeWriter()
 
     await write_frame(writer, frame)  # type: ignore[arg-type]

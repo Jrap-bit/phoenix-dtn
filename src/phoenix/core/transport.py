@@ -7,7 +7,9 @@ from collections.abc import Awaitable, Callable
 from typing import Any, Protocol
 
 from phoenix.core.framing import (
+    PROTOCOL_VERSION,
     ConnectionClosedError,
+    FrameType,
     FramingError,
     read_frame,
     write_frame,
@@ -120,8 +122,8 @@ class TCPTransport:
             peer_id,
             writer,
             {
-                "version": 1,
-                "type": "HELLO",
+                "protocol_version": PROTOCOL_VERSION,
+                "frame_type": FrameType.HELLO,
                 "sender_id": self.node_id,
                 "body": {"node_id": self.node_id},
             },
@@ -133,6 +135,9 @@ class TCPTransport:
         frame: dict[str, Any],
     ) -> None:
         """Send a frame to an already connected peer."""
+
+        if frame.get("sender_id") != self.node_id:
+            raise TransportError("outgoing frame sender_id must match this transport's node_id")
 
         writer = self._writers.get(peer_id)
 
@@ -230,6 +235,9 @@ class TCPTransport:
                         asyncio.Lock(),
                     )
 
+                if frame.get("sender_id") != identified_peer:
+                    raise TransportError("frame sender_id does not match the connected peer")
+
                 if self._on_frame is not None:
                     await self._on_frame(identified_peer, frame)
 
@@ -238,15 +246,15 @@ class TCPTransport:
             FramingError,
             ConnectionError,
             asyncio.IncompleteReadError,
+            TransportError,
         ):
             pass
         except asyncio.CancelledError:
             raise
         finally:
-            if identified_peer is not None:
-                if self._writers.get(identified_peer) is writer:
-                    self._writers.pop(identified_peer, None)
-                    self._locks.pop(identified_peer, None)
+            if identified_peer is not None and self._writers.get(identified_peer) is writer:
+                self._writers.pop(identified_peer, None)
+                self._locks.pop(identified_peer, None)
 
             writer.close()
 
@@ -272,7 +280,7 @@ class TCPTransport:
     def _identify_peer(frame: dict[str, Any]) -> str:
         """Extract a peer ID from the first HELLO frame."""
 
-        if frame.get("type") != "HELLO":
+        if frame.get("frame_type") != FrameType.HELLO:
             raise TransportError("first frame from a peer must be HELLO")
 
         body = frame.get("body")

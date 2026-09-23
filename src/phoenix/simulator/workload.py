@@ -1,5 +1,6 @@
 """Deterministic workload generator for message injection scenarios."""
 
+import math
 import random
 from dataclasses import dataclass
 
@@ -16,11 +17,15 @@ class WorkloadItem:
     seed: int
 
     def __post_init__(self) -> None:
+        if not self.workload_id.strip():
+            raise ValueError("Workload ID cannot be empty")
+        if not self.source_id.strip() or not self.destination_id.strip():
+            raise ValueError("Source and destination IDs cannot be empty")
         if self.source_id == self.destination_id:
             raise ValueError(f"Source and destination cannot be identical: {self.source_id}")
-        if self.creation_time < 0:
+        if not math.isfinite(self.creation_time) or self.creation_time < 0:
             raise ValueError(f"Creation time cannot be negative: {self.creation_time}")
-        if self.ttl_seconds <= 0:
+        if not math.isfinite(self.ttl_seconds) or self.ttl_seconds <= 0:
             raise ValueError(f"TTL must be positive: {self.ttl_seconds}")
         if self.payload_size < 0:
             raise ValueError("Payload size must not be negative.")

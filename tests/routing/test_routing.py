@@ -221,6 +221,19 @@ def test_spray_and_wait_respects_capacity():
     assert len(transfers) == 2
 
 
+def test_spray_and_wait_preserves_odd_copy_budget():
+    policy = SprayAndWait(initial_tokens=3)
+    local = LocalState(node_id="A", messages=(make_message("C"),))
+    peer = PeerSummary(peer_id="B")
+
+    transfer = policy.select_transfers(local, peer, capacity=1, now=100)[0]
+
+    assert transfer.copy_tokens_before == 3
+    assert transfer.copy_tokens_after == 2
+    assert transfer.copy_tokens_sent == 1
+    assert transfer.copy_tokens_after + transfer.copy_tokens_sent == 3
+
+
 def test_spray_and_wait_does_not_transfer_expired_message():
     policy = SprayAndWait(initial_tokens=4)
 

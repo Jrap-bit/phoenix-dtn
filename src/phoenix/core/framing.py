@@ -5,11 +5,23 @@ from __future__ import annotations
 import asyncio
 import json
 import struct
+from enum import StrEnum
 from typing import Any
 
 HEADER_SIZE = 4
 MAX_FRAME_SIZE = 1024 * 1024
+PROTOCOL_VERSION = 1
 _HEADER = struct.Struct("!I")
+
+
+class FrameType(StrEnum):
+    """Frame types frozen by the Milestone 1 interface contract."""
+
+    HELLO = "HELLO"
+    INVENTORY = "INVENTORY"
+    MESSAGE = "MESSAGE"
+    RECEIPT = "RECEIPT"
+    ERROR = "ERROR"
 
 
 class FramingError(Exception):
@@ -28,11 +40,39 @@ class ConnectionClosedError(FramingError):
     """Raised when a connection closes before a complete frame arrives."""
 
 
-def encode_frame(frame: dict[str, Any]) -> bytes:
-    """Encode a dictionary as length-prefixed UTF-8 JSON."""
+def validate_frame(frame: dict[str, Any]) -> dict[str, Any]:
+    """Validate the common Phoenix frame envelope.
+
+    Message-specific body validation belongs to the node layer. Keeping the
+    envelope check here ensures malformed or unsupported frames are rejected
+    consistently for in-memory decoding and streamed TCP reads.
+    """
 
     if not isinstance(frame, dict):
         raise InvalidFrameError("frame must be a dictionary")
+
+    if frame.get("protocol_version") != PROTOCOL_VERSION:
+        raise InvalidFrameError(f"unsupported protocol_version: {frame.get('protocol_version')!r}")
+
+    try:
+        FrameType(frame.get("frame_type"))
+    except (TypeError, ValueError) as exc:
+        raise InvalidFrameError(f"unsupported frame_type: {frame.get('frame_type')!r}") from exc
+
+    sender_id = frame.get("sender_id")
+    if not isinstance(sender_id, str) or not sender_id.strip():
+        raise InvalidFrameError("sender_id must be a non-empty string")
+
+    if not isinstance(frame.get("body"), dict):
+        raise InvalidFrameError("frame body must be an object")
+
+    return frame
+
+
+def encode_frame(frame: dict[str, Any]) -> bytes:
+    """Encode a dictionary as length-prefixed UTF-8 JSON."""
+
+    validate_frame(frame)
 
     try:
         payload = json.dumps(
@@ -75,7 +115,7 @@ def decode_payload(payload: bytes) -> dict[str, Any]:
     if not isinstance(frame, dict):
         raise InvalidFrameError("frame JSON must contain an object")
 
-    return frame
+    return validate_frame(frame)
 
 
 def decode_frame(data: bytes) -> dict[str, Any]:

@@ -8,6 +8,9 @@ from typing import Protocol
 class MessageView:
     """
     Immutable view of a message exposed to routing policies.
+
+    Carries every field needed for forwarding decisions. Priority uses the
+    shared values 0=Low, 1=Normal, and 2=High.
     """
 
     message_id: str
@@ -15,6 +18,7 @@ class MessageView:
     destination_id: str
     payload_size: int
     expires_at: float
+    priority: int = 1
     copy_tokens: int = 1
     hop_count: int = 0
 
@@ -74,7 +78,10 @@ class Transfer:
     peer_id: str
     reason: str
     copy_tokens_before: int | None = None
+    # These values are separate because an odd Spray-and-Wait budget cannot
+    # be divided evenly between sender and receiver.
     copy_tokens_after: int | None = None
+    copy_tokens_sent: int | None = None
 
 
 class RoutingPolicy(Protocol):

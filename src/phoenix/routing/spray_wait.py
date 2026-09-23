@@ -19,6 +19,9 @@ class SprayAndWait(RoutingPolicy):
 
     During wait:
         a node forwards only when the peer is the destination.
+
+    Selection is side-effect free. Token state changes only through the
+    success hooks after the runner actually executes a transfer.
     """
 
     def __init__(self, initial_tokens: int = 4) -> None:
@@ -54,6 +57,7 @@ class SprayAndWait(RoutingPolicy):
         capacity: int,
         now: float,
     ) -> list[Transfer]:
+        """Return transfer decisions without mutating token state."""
 
         if capacity <= 0:
             return []
@@ -76,6 +80,7 @@ class SprayAndWait(RoutingPolicy):
                         reason="wait_destination",
                         copy_tokens_before=1,
                         copy_tokens_after=0,
+                        copy_tokens_sent=1,
                     )
                 )
 
@@ -100,16 +105,21 @@ class SprayAndWait(RoutingPolicy):
                     reason="spray",
                     copy_tokens_before=tokens,
                     copy_tokens_after=remaining_tokens,
+                    copy_tokens_sent=send_tokens,
                 )
             )
-
-            # Record sender's remaining tokens.
-            self._tokens[message.message_id] = remaining_tokens
 
             if len(transfers) >= capacity:
                 break
 
         return transfers
+
+    def on_message_sent(self, message_id: str, tokens_remaining: int) -> None:
+        """Update sender token state after a transfer succeeds."""
+        if tokens_remaining <= 0:
+            self._tokens.pop(message_id, None)
+        else:
+            self._tokens[message_id] = tokens_remaining
 
     def on_message_received(
         self,
