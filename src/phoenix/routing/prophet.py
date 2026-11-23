@@ -61,6 +61,10 @@ class ProphetRouting(RoutingPolicy):
         self.predictability.clear()
         self._last_aged_at = None
 
+    def advertised_estimates(self, now: float) -> dict[str, float]:
+        """Snapshot sent in the contact-start control exchange; does not age local state."""
+        return dict(self.predictability)
+
     def get_predictability(self, node_id: str) -> float:
         return self.predictability.get(node_id, 0.0)
 

@@ -1,6 +1,7 @@
-# Phoenix Milestone 1 Interface Contract
+# Phoenix Interface Contract
 
-Status: frozen for the Milestone 1 implementation.
+Status: Milestone 1 core preserved; Milestone 2 transfer-timing contract added 14 November 2026;
+resource-model contract (buffers, local receipts, control exchange) added 23 November 2026.
 
 This document is the boundary between the core, routing, simulator, and experiment modules. All
 timestamps are seconds. Core message timestamps are UTC Unix time; simulator timestamps are
@@ -13,12 +14,13 @@ offsets from the start of a run. Sizes are bytes unless a name explicitly says `
    `CONTACT_UP` event.
 3. The routing policy receives an immutable local view and peer summary, then returns `Transfer`
    decisions. It never opens sockets or writes storage directly.
-4. The node or simulator checks TTL, duplicate state, and available byte capacity before executing
-   a decision.
+4. The live node checks TTL, duplicate state and storage capacity. The simulator reserves a link
+   and starts a timed attempt; it cannot borrow capacity from before that start.
 5. A relay stores the same message ID with an incremented hop count and carries it after contact
    loss.
-6. The destination records delivery and creates a receipt. Receipt propagation marks or removes
-   obsolete copies without erasing duplicate-history state.
+6. The destination records delivery and creates a receipt. The live core stores receipts. In
+   the simulator the delivering hop learns it from the completion acknowledgement and other
+   nodes learn it only through later contact control exchanges (see `resource-model.md`).
 
 ## Identity and message model
 
@@ -111,26 +113,55 @@ on_receipt(receipt, from_peer, now) -> None
 on_contact_down(peer_id, now) -> None
 ```
 
-`capacity` is the maximum number of decisions the policy may return. The simulator remains the
-authority for byte capacity and checks each selected message against the contact's remaining
-bytes. A `Transfer` contains separate sender-retained and receiver-sent copy-token counts so odd
+`capacity` is the maximum number of decisions the policy may return, not a byte budget. The
+simulator owns link time and serialization. It does not reveal future contact closing times or
+skip a large candidate using future trace capacity. A `Transfer` contains separate
+sender-retained and receiver-sent copy-token counts so odd
 Spray-and-Wait budgets remain conserved. Selection must not mutate copy-token state; state changes
 only after a transfer succeeds.
 
+Budgeted policies may additionally implement `initial_copy_tokens(message, now) -> int` and
+`on_message_sent(message_id, tokens_after) -> None`. Spray-and-Wait uses these hooks to initialize
+the source view and commit its private token state. The runner reserves a budgeted source copy
+while it is sending; an abort releases the reservation without spending any tokens. Unbudgeted
+policies may send replicas on independent links concurrently. Receiver reservations prevent two
+concurrent incoming attempts for the same message.
+
 PRoPHET peer summaries include a snapshot of delivery predictabilities taken before either side's
 contact update, preventing call-order-dependent encounter state.
+
+Stage 2 (`resource-model.md`): `PeerSummary` is built from the peer's charged contact-start
+advertisement and adds `receipts`, `free_buffer_bytes` and `advertised_at`. Policies may
+implement `advertised_estimates(now)` (PRoPHET does) and `choose_evictions(local_state,
+incoming, bytes_needed, now)` (no baseline does; absent means reject incoming when full).
+Admission is the receiver's own decision; the engine executes evictions atomically.
 
 ## Contact traces and deterministic ordering
 
 CSV columns are `event_id,event_type,time,node_a,node_b,bandwidth_bps`. IDs and node IDs are
 non-empty, event IDs are unique, times are finite and non-negative, and `CONTACT_UP` bandwidth is
-positive. At the same timestamp, workload creation runs first, then `CONTACT_DOWN`, then
-`CONTACT_UP`; insertion sequence breaks remaining ties. An unmatched down event or a second up
-event for an already-active pair is invalid.
+positive integral bits/second. At the same timestamp the order is: expiry, transfer completion,
+`CONTACT_DOWN`, message creation, `CONTACT_UP`, dispatch. Canonical endpoint ordering and insertion
+sequence resolve ties. Thus completion at contact closure succeeds; completion at expiry fails.
+An unmatched down, zero-duration window or same-pair overlap is invalid.
 
 The simulator executes policy selections against actual message sizes, records one expiry and one
-delivery per message ID, propagates simulated delivery receipts, and resets buffers, policy state,
-metrics, and workload-ID state between runs.
+delivery per message ID, propagates node-local delivery receipts through contacts, enforces
+optional per-node payload-byte buffers, and resets buffers, receipts, policy state, metrics, and
+workload-ID state between runs.
+
+`simulator/engine.py` owns the event loop; `simulator/transfers.py` owns in-flight reservations.
+`runner.py` remains the CLI and re-exports the previous public runner/event/contact classes.
+Each pair shares one half-duplex rate; different pairs run independently. Attempts take
+`8 * (payload_size + transfer_overhead_bytes) / bandwidth_bps` seconds. Default overhead is zero;
+the optional constant is synthetic, not measured control/TCP framing. Internal times use exact
+rational arithmetic over decimal input values. Aborts discard partial data and record wasted
+wire bits, without making a usable receiver copy or incrementing its hop count.
+
+`run(until=...)` finalizes that observation interval and aborts any partial sends. A later call
+retries whole messages rather than resuming those sends. Without an explicit horizon, the last
+queued input/custom event is the end; an internal expiry or stale completion cannot extend it.
+See `transfer-timing.md` for the complete assumptions and regression cases.
 
 ## Verification contract
 
@@ -152,5 +183,33 @@ uv run python -m phoenix.simulator.runner --policy all --trace scenarios/three_n
 
 Known limitation: the TCP demo uses explicit A-to-B-to-C forwarding and returns the delivery
 receipt only to the final relay; routing-policy integration currently lives in the deterministic
-simulator. Joining the policy engine to the live TCP node, carrying receipts across later contacts,
-and implementing the proposal's adaptive Phoenix policy remain integration work.
+simulator. Joining the policy engine to the live TCP node, carrying receipts across later live
+contacts, and implementing the proposal's adaptive Phoenix policy remain integration work.
+
+## Scenario and report additions
+
+The larger synthetic experiments are prepared by `simulator/scenarios.py`. Their contact schedule
+and message-injection workload are independent inputs. `--scenario` selects a built-in experiment;
+`--trace` plus `--workload` replays exported CSV inputs. Trace-generated workloads infer endpoints
+from the trace, rather than assuming nodes A/B/C. `--end-time` declares an observation horizon.
+
+`SimulationRunner.events` contains structured observations in addition to the legacy readable
+`event_log`. `experiments/results.py` builds per-message outcomes and a versioned run bundle from
+those observations. `--output-dir` writes the offline report and exact raw/replay data. This does
+not add automatic live routing. Schema version 3 identifies model `milestone_2_resource_model_v1`
+and adds `transfer_model.resources` plus the stage-2 events listed in `resource-model.md`;
+`--buffer-bytes` and `--control-model compact|full|free` (default compact, delta-encoded per
+peer) configure it. Schema version 2 identified model
+`milestone_2_transfer_timing_v1`, includes the assumptions in `transfer_model`, and emits
+`transfer_started`, `transfer_completed`, and `transfer_aborted`. Completed and aborted terminal
+events carry `wire_bits`/`wire_bytes`; starts carry the planned size/completion. `bytes` is payload
+size, not evidence of a completed receive. Replay adds carriers only on completion.
+
+`total_transmissions` and `total_bytes_forwarded` count completed payload sends. New attempted,
+aborted, total-wire-byte and wasted-wire-byte counters expose failures separately. Historical
+overhead-per-delivery excludes aborted attempts; use the explicit cost counters alongside it.
+
+Offline diagnostic temporal paths can inspect the full trace for optimistic reachability. They
+must not be passed to policies. Delivered-only delay, hop count and overhead-per-delivery use
+null/N/A in new artifacts when no delivery sample exists. The legacy MetricsCollector properties
+remain compatible. See `scenarios/README.md` for file schemas and `AGENTS.md` for remaining work.

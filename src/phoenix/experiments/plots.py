@@ -3,12 +3,13 @@
 from pathlib import Path
 from typing import Any
 
-import matplotlib.pyplot as plt
 import pandas as pd
 
 
 def plot_delivery_ratio(data: pd.DataFrame, output_path: str | Path) -> None:
     """Generates a bar plot comparing delivery ratio across routing policies."""
+    import matplotlib.pyplot as plt
+
     fig, ax = plt.subplots(figsize=(8, 5))
     ax.bar(data["policy"], data["delivery_ratio"], color="skyblue")
     ax.set_xlabel("Routing Policy")

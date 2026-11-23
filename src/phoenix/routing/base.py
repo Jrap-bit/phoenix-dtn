@@ -29,16 +29,29 @@ class MessageView:
 @dataclass(frozen=True, slots=True)
 class PeerSummary:
     """
-    Information known about the currently connected peer.
+    What the local node has been told about the currently connected peer.
+
+    The simulator builds this from the peer's contact-start advertisement, then updates the
+    inventory only with what this node itself observes during the contact (its own completed
+    sends to the peer and the peer's offer refusals). It is never a fresh read of remote state.
     """
 
     peer_id: str
 
-    # Message IDs currently known to be held by the peer.
+    # Message IDs the peer advertised, plus copies this node has since sent it.
     inventory: frozenset[str] = frozenset()
 
-    # PRoPHET delivery predictability values.
+    # Peer-advertised delivery estimates (PRoPHET predictabilities for the baselines).
     predictability: dict[str, float] | None = None
+
+    # Message IDs the peer advertised delivery receipts for.
+    receipts: frozenset[str] = frozenset()
+
+    # Peer-advertised free payload bytes at advertisement time; None means unlimited/unknown.
+    free_buffer_bytes: int | None = None
+
+    # Simulation time (seconds) the advertisement was serialized; None means no exchange.
+    advertised_at: float | None = None
 
     def has_message(self, message_id: str) -> bool:
         return message_id in self.inventory

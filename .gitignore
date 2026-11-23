@@ -219,3 +219,6 @@ __marimo__/
 
 # Agent customizations
 .agents/
+
+# Generated experiment bundles; retain configurations and generators in source control.
+/results/
