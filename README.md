@@ -31,7 +31,8 @@ purposes, limitations, and exact replay commands. Existing small CSV traces rema
 The first Milestone 2 package adds calculated transfer starts/completions and explicit aborts,
 including wasted wire bytes and safe token reservations. See [the timing model](docs/transfer-timing.md).
 The second package adds optional finite per-node buffers (`--buffer-bytes N`; default
-unlimited, baselines reject incoming when full), node-local delivery receipts that travel only
+unlimited, baselines reject incoming when full unless `--buffer-policy evict_lower_priority` is
+chosen for a matched comparison), node-local delivery receipts that travel only
 through contacts, and a contact-start control exchange charged on the link
 (`--control-model compact`, the default, sends only changes since the last exchange with that
 peer; `full` resends everything each contact; `free` is a diagnostic control). See

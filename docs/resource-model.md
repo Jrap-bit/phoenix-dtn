@@ -31,8 +31,18 @@ No node decision reads it.
      relay buffer space.
   4. Fits in free space: accepted and reserved.
   5. Larger than the whole capacity: `exceeds_capacity`.
-  6. Otherwise, if the receiver's policy implements `choose_evictions`, it may name victims;
-     if not (all four baselines), `buffer_full`.
+  6. Otherwise, if the receiver's policy implements `choose_evictions`, it may name victims.
+     If it does not (all four baselines), the run's shared buffer rule applies
+     (`--buffer-policy`): `reject` (default) gives `buffer_full`; `evict_lower_priority` may
+     name victims as below. If no victims are named, the result is `buffer_full`.
+
+**Shared buffer rule `evict_lower_priority`** (`buffers.evict_lower_priority`). It is a named
+treatment for matched comparisons, never a silent baseline upgrade. Only copies of strictly
+lower priority than the incoming message may be evicted, so equal-priority traffic never churns.
+Victims are taken lowest priority first, then soonest expiry, then message ID. If those copies
+cannot free enough bytes, nothing is evicted and the incoming copy is rejected. A policy's own
+`choose_evictions` always takes precedence. Proposal for Person 2: use it as the "shared
+baseline eviction" ablation, and with Epidemic as the eviction half of Priority-Epidemic.
 - A refused offer costs no payload bytes and is not charged as control traffic (a documented
   simplification). Each `(source, target, message, reason)` refusal is recorded once per
   contact; a `buffer_full` refusal is recorded again only after the target frees space.
@@ -90,7 +100,9 @@ Both advertisements are serialized back to back on the contact's half-duplex lin
 `duration = 8 · (bytes_A + bytes_B) / bandwidth_bps`. Payload sends wait until it completes.
 Completion at contact closure succeeds (same ordering as payload completion). If the contact
 closes first, the exchange aborts: bits sent are wasted control bits, no peer view is created,
-`on_contact_up` is not called and no payload is sent in that contact.
+`on_contact_up` is not called and no payload is sent in that contact. The same happens at an
+observation horizon (`run(until=...)`). The next `run()` call starts a fresh, fully charged
+exchange on every still-open contact that has no completed one, just as payloads retry whole.
 
 Snapshots are taken before either side processes the other's, so PRoPHET encounter updates are
 call-order independent, as before. Each node's peer view is then the advertisement, updated
@@ -136,8 +148,8 @@ buffer, admission, receipt and control configuration.
 
 - Independent links, not a shared radio; control sizes are declared, not measured.
 - Offer refusals are free. Mid-contact receipts are not pushed to already-connected peers.
-- Baselines never evict. A named shared eviction rule for matched comparisons is not yet added
-  (it should be agreed with Person 2 so Phoenix and the comparator use the same one).
+- Baselines never evict by default. `evict_lower_priority` is the only shared rule so far; it is
+  a proposal until Person 2 confirms it is the right matched treatment for Phoenix.
 - One advertisement per contact; long contacts do not refresh it.
 - Delta encoding assumes both ends keep the per-peer snapshot reliably; there is no loss or
   resynchronization model beyond "an aborted exchange does not count".
@@ -149,7 +161,9 @@ rejection versus expiry; concurrent receives not overbooking; destination delive
 buffer space; atomic eviction at completion; locked victims surviving an abort; invalid eviction
 plans; reacquisition after eviction; receipts crossing a later contact and costing bytes;
 redundant relay copies; one delivery per message; bounded receipt retention; `on_receipt` only
-on local knowledge; calculated control delay; contacts too short for control; charged PRoPHET
+on local knowledge; calculated control delay; contacts too short for control; an exchange cut off
+by an observation horizon restarting on the next run; the shared `evict_lower_priority` rule
+(lower priority only, all-or-nothing, policy precedence, unknown names); charged PRoPHET
 estimates under compact and full; delta repeat meetings, additions/removals and aborted-exchange
 baselines; stale peer snapshots; advertised free space; and buffer/ledger/token invariants for
 all four baselines on `hub_bottleneck` with 4,000-byte buffers.

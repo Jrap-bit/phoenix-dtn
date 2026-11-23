@@ -58,3 +58,14 @@ def test_relaxed_path_respects_transfer_time_ttl_and_contact_order():
 def test_unclosed_contact_is_rejected():
     with pytest.raises(ValueError, match="Unclosed"):
         contact_windows([ContactEvent("up", ContactEventType.CONTACT_UP, 0, "A", "B", 100)])
+
+
+def test_hub_bottleneck_has_no_payload_larger_than_one_hub_contact():
+    from phoenix.simulator.diagnostics import diagnose
+    from phoenix.simulator.scenarios import build_scenario
+
+    for seed in (42, 101, 105):
+        scenario = build_scenario("hub_bottleneck", seed=seed)
+        assert max(item.payload_size for item in scenario.workload) <= 1024
+        findings, _ = diagnose(scenario.contacts, scenario.workload, scenario.end_time)
+        assert "oversized_payload" not in {finding["code"] for finding in findings}

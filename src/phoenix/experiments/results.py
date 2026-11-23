@@ -19,14 +19,42 @@ if TYPE_CHECKING:
     from phoenix.simulator.runner import SimulationRunner
 
 
-MODEL_LIMITATIONS = [
-    "This is a contact-trace simulation, not a physical-device or wireless-radio test.",
-    "Sends serialize on independent half-duplex links; this is not a shared-radio contention model.",
-    "Buffers count payload bytes only; capacity is unlimited unless a byte limit is configured. Baselines reject incoming copies when full and never evict.",
-    "Receipts travel only in contact-start control exchanges and the delivering hop's acknowledgement; nodes are not re-informed of changes during an open contact.",
-    "Control exchanges charge declared synthetic sizes (header, inventory, receipt and estimate entries; compact mode sends only changes since the last exchange with that peer), not measured framing. Offer refusals are not charged.",
-    "One seeded workload has no confidence interval. PRoPHET state starts fresh in every policy run.",
-]
+def model_limitations(resources: dict) -> list[str]:
+    """Limitations for this bundle's actual resource configuration, not a fixed default."""
+    control = resources["control"]
+    capacity = resources["buffer_capacity_bytes"]
+    buffers = (
+        "Simulator buffers are unlimited in this run; it does not measure buffer congestion."
+        if capacity is None and not resources["node_buffer_capacities"]
+        else f"Buffers hold {capacity} payload bytes per node"
+        + (" (with per-node overrides)" if resources["node_buffer_capacities"] else "")
+        + "; metadata is not counted. "
+        + (
+            "Shared buffer rule: evict strictly lower-priority copies (lowest priority, then "
+            "soonest expiry) for policies without their own rule."
+            if resources.get("buffer_policy") == "evict_lower_priority"
+            else "Policies without their own rule reject incoming copies when full."
+        )
+    )
+    if control["name"] == "free":
+        signaling = (
+            "Control exchanges are free and instantaneous in this run (diagnostic setting): "
+            "inventory, receipt and estimate signaling uses no link time."
+        )
+    else:
+        signaling = (
+            "Control exchanges charge declared synthetic sizes, not measured framing "
+            f"({control['name']}: {control['encoding'].replace('_', ' ')}). "
+            "Offer refusals are not charged."
+        )
+    return [
+        "This is a contact-trace simulation, not a physical-device or wireless-radio test.",
+        "Sends serialize on independent half-duplex links; this is not a shared-radio contention model.",
+        buffers,
+        "Receipts travel only in contact-start control exchanges and the delivering hop's acknowledgement; nodes are not re-informed of changes during an open contact.",
+        signaling,
+        "One seeded workload has no confidence interval. PRoPHET state starts fresh in every policy run.",
+    ]
 
 
 def build_policy_result(
@@ -177,7 +205,7 @@ def export_bundle(
         "policies": [run["policy"] for run in runs],
         "model": MODEL_VERSION,
         "transfer_model": runs[0]["transfer_model"],
-        "limitations": MODEL_LIMITATIONS,
+        "limitations": model_limitations(runs[0]["transfer_model"]["resources"]),
         "policy_configuration": {
             "spray_wait": {"initial_tokens": 4},
             "prophet": {"p_init": 0.75, "beta": 0.25, "gamma": 0.98, "aging_interval_seconds": 1.0},

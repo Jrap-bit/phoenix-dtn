@@ -14,7 +14,52 @@ returns them untouched. A completed reserved transfer therefore always fits.
 
 from dataclasses import dataclass, field
 
-from phoenix.routing import MessageView
+from phoenix.routing import LocalState, MessageView
+
+
+def evict_lower_priority(
+    local_state: LocalState, incoming: MessageView, bytes_needed: int, now: float
+) -> tuple[str, ...]:
+    """Shared, named eviction rule usable by any policy for matched comparisons.
+
+    Only copies of strictly lower priority than the incoming message may go, so equal-priority
+    traffic never churns. Victims are taken lowest priority first, then soonest expiry, then
+    message ID (deterministic). If those copies cannot free `bytes_needed`, nothing is evicted
+    and the incoming copy is rejected.
+    """
+    victims: list[str] = []
+    freed = 0
+    for message in sorted(
+        local_state.messages, key=lambda m: (m.priority, m.expires_at, m.message_id)
+    ):
+        if freed >= bytes_needed or message.priority >= incoming.priority:
+            break
+        victims.append(message.message_id)
+        freed += message.payload_size
+    return tuple(victims) if freed >= bytes_needed else ()
+
+
+# Engine-level buffer rules applied when a policy has no `choose_evictions` of its own.
+# "reject" (drop-tail) is the faithful default for every baseline.
+BUFFER_POLICIES: dict[str, object] = {"reject": None, "evict_lower_priority": evict_lower_priority}
+
+
+def buffer_rule(name: str):
+    try:
+        return BUFFER_POLICIES[name]
+    except KeyError as exc:
+        raise ValueError(
+            f"Unknown buffer policy {name!r}. Choose from: {', '.join(BUFFER_POLICIES)}"
+        ) from exc
+
+
+__all__ = [
+    "BUFFER_POLICIES",
+    "NodeBuffer",
+    "Reservation",
+    "buffer_rule",
+    "evict_lower_priority",
+]
 
 
 @dataclass

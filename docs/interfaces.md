@@ -198,8 +198,8 @@ from the trace, rather than assuming nodes A/B/C. `--end-time` declares an obser
 those observations. `--output-dir` writes the offline report and exact raw/replay data. This does
 not add automatic live routing. Schema version 3 identifies model `milestone_2_resource_model_v1`
 and adds `transfer_model.resources` plus the stage-2 events listed in `resource-model.md`;
-`--buffer-bytes` and `--control-model compact|full|free` (default compact, delta-encoded per
-peer) configure it. Schema version 2 identified model
+`--buffer-bytes`, `--buffer-policy reject|evict_lower_priority` (default reject) and
+`--control-model compact|full|free` (default compact, delta-encoded per peer) configure it. Schema version 2 identified model
 `milestone_2_transfer_timing_v1`, includes the assumptions in `transfer_model`, and emits
 `transfer_started`, `transfer_completed`, and `transfer_aborted`. Completed and aborted terminal
 events carry `wire_bits`/`wire_bytes`; starts carry the planned size/completion. `bytes` is payload

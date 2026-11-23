@@ -235,3 +235,18 @@ def test_cli_can_finalize_during_an_open_contact_and_replay_overhead(tmp_path):
         ]
     )
     assert json.loads((truncated / "results.json").read_text())["configuration"]["end_time"] == 700
+
+
+@pytest.mark.parametrize(
+    ("args", "expected", "absent"),
+    [
+        (["--control-model", "free"], "free and instantaneous", "charge declared"),
+        (["--buffer-bytes", "3000"], "3000 payload bytes", "unlimited in this run"),
+        ([], "unlimited in this run", "free and instantaneous"),
+    ],
+)
+def test_report_limitations_follow_the_run_configuration(tmp_path, args, expected, absent):
+    main(["--scenario", "partitioned", "--policy", "direct", "--output-dir", str(tmp_path), *args])
+    limitations = " ".join(json.loads((tmp_path / "configuration.json").read_text())["limitations"])
+    assert expected in limitations
+    assert absent not in limitations

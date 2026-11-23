@@ -10,14 +10,15 @@ physical devices. The live TCP demo is a separate, scripted test.
 | Scenario | Nodes | What it tests |
 | --- | --- | --- |
 | `community_ferry` | 12 | Two groups of five, two travelling relays, repeated local and cross-group opportunities |
-| `hub_bottleneck` | 16 | Fifteen leaves repeatedly contact one hub over short 8 kbit/s links; messages compete for contact bytes |
+| `hub_bottleneck` | 16 | Fifteen leaves repeatedly contact one hub over short 8 kbit/s links; messages compete for contact bytes (add `--buffer-bytes` for buffer pressure) |
 | `relay_corridor` | 20 | Four groups of five; gateways connect in time order, requiring multiple hops |
 | `changing_contacts` | 12 | Half of ten leaves switch from the hub to a new relay after 450 s; old history can become less useful |
 | `partitioned` | 10 | Two isolated groups; half the workload deliberately crosses an impossible partition |
 
 These experiments use a 900 s observation horizon, a 120 s initial warm-up, message generation
 from 120-650 s, and a final drain period. They mix priority classes 0/1/2, payload sizes
-256/512/1024/4096 bytes, and TTLs 600/360/180 s for low/normal/high traffic. Size is independent of
+256/512/1024/4096 bytes (`hub_bottleneck` uses 256/512/1024 only, because one hub contact carries
+1,500 bytes), and TTLs 600/360/180 s for low/normal/high traffic. Size is independent of
 priority. Changing the seed changes the workload, not the contact graph. They are explicit
 synthetic assumptions, not measured mobility or representative disaster traces.
 

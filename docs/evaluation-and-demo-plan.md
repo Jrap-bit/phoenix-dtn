@@ -37,7 +37,7 @@ a different question.
 | Cost ceiling | **Epidemic** | Best delivery from flooding, at maximum copies/bytes. Under finite buffers and links it is *not* an upper bound. | Runs today |
 | Classic controlled copy | **Spray-and-Wait** (binary, L=4) | Does Phoenix beat a fixed copy budget? | Runs today |
 | Classic utility | **PRoPHET** (basic variant) | Does Phoenix beat encounter-history forwarding? | Runs today |
-| Naive priority baseline | **Priority-Epidemic** (proposed): Epidemic plus strict priority send order plus drop-lowest-priority eviction | Does Phoenix beat "just sort by priority"? This is the comparison reviewers ask about first. | To build (Person 2; small) |
+| Naive priority baseline | **Priority-Epidemic** (proposed): Epidemic plus strict priority send order plus the shared `evict_lower_priority` buffer rule | Does Phoenix beat "just sort by priority"? This is the comparison reviewers ask about first. | Eviction half exists (`--buffer-policy evict_lower_priority`); send order to build (Person 2; small) |
 | Literature comparator A | A documented **priority-aware controlled-copy** method (e.g. a priority-weighted Spray-and-Wait from the literature) | Is Phoenix's copy allocation better than an existing priority-aware one? | To build (Person 2) |
 | Literature comparator B | A **scheduling/drop** method close to Krifa et al. 2012 / Matzakos et al. 2018 | Is Phoenix's joint scheduling/eviction better than the closest prior work? | To build (Person 3) |
 | Ablations | Phoenix without relay estimate / fixed copies / no service debt / shared baseline eviction | Which Phoenix component actually helps or hurts? | To build (Person 2 exposes, Person 3 runs) |
@@ -111,6 +111,7 @@ Use one reference setting, then vary one factor at a time. A full Cartesian swee
 | Offered load (messages) | Scenario default | 0.5×, 1×, 2× (`--workload-count`) | Yes |
 | Buffer per node | 8,000 B | unlimited, 16,000, 8,000, 4,000, 2,000 (`--buffer-bytes`) | Yes |
 | Control model | compact | compact, full, free (`--control-model`) | Yes |
+| Shared buffer rule | reject | reject, evict_lower_priority (`--buffer-policy`) | Yes |
 | Urgent share | Current mix 2:5:3 (low:normal:urgent) | 10%, 30%, 50% urgent | No: Person 3 adds a workload knob |
 | Urgent burst | None | A burst of urgent messages over steady normal traffic | No: Person 3 |
 | Contact change time | 450 s | 300, 450, 600 s | No: Person 3 |

@@ -24,7 +24,7 @@ from phoenix.routing import (
     RoutingPolicy,
     SprayAndWait,
 )
-from phoenix.simulator.buffers import NodeBuffer
+from phoenix.simulator.buffers import NodeBuffer, buffer_rule
 from phoenix.simulator.contacts import ContactEvent, ContactEventType, load_contact_trace
 from phoenix.simulator.control import (
     Advertisement,
@@ -115,6 +115,7 @@ class SimulationRunner:
         buffer_capacity_bytes: int | None = None,
         node_buffer_capacities: Mapping[str, int | None] | None = None,
         control_model: ControlModel | None = None,
+        buffer_policy: str = "reject",
     ) -> None:
         self.policy_name = policy_name
         self.metrics = metrics or MetricsCollector()
@@ -122,6 +123,8 @@ class SimulationRunner:
         self.buffer_capacity_bytes = buffer_capacity_bytes
         self.node_buffer_capacities = dict(node_buffer_capacities or {})
         self.control_model = control_model if control_model is not None else ControlModel()
+        self.buffer_policy = buffer_policy
+        self._buffer_rule = buffer_rule(buffer_policy)
         NodeBuffer("default", buffer_capacity_bytes)  # validate early
         for node_id, capacity in self.node_buffer_capacities.items():
             NodeBuffer(node_id, capacity)
@@ -476,7 +479,10 @@ class SimulationRunner:
             return AdmissionPlan(True, "fits", message.payload_size)
         if message.payload_size > buffer.capacity_bytes:
             return AdmissionPlan(False, "exceeds_capacity")
+        # A policy's own rule wins; otherwise the run's named shared rule (default: reject).
         chooser = getattr(self._get_policy_for_node(node_id), "choose_evictions", None)
+        if chooser is None:
+            chooser = self._buffer_rule
         if chooser is None:
             return AdmissionPlan(False, "buffer_full")
         needed = message.payload_size - free
@@ -822,6 +828,11 @@ class SimulationRunner:
         )
         if horizon < self._clock:
             raise ValueError("End time cannot precede the current simulation time.")
+        # A previous horizon may have cut off a contact's summary exchange; start it again,
+        # like a whole-message retry, so the still-open contact can carry payloads.
+        for key, contact in sorted(self.active_contacts.items()):
+            if contact.control is None and key not in self.peer_views:
+                self._start_control(contact)
         self._request_dispatch()
         while self.event_queue and self.event_queue[0].time <= horizon:
             event = heapq.heappop(self.event_queue)
@@ -861,6 +872,7 @@ class SimulationRunner:
             buffer_capacity_bytes=self.buffer_capacity_bytes,
             node_buffer_capacities=self.node_buffer_capacities,
             control_model=self.control_model,
+            buffer_policy=self.buffer_policy,
         )
         self._custom_event_handlers = handlers
 
@@ -869,7 +881,8 @@ class SimulationRunner:
             "buffer_capacity_bytes": self.buffer_capacity_bytes,
             "node_buffer_capacities": dict(sorted(self.node_buffer_capacities.items())),
             "buffer_unit": "payload_bytes",
-            "admission": "reject_incoming_when_full_unless_policy_implements_choose_evictions",
+            "admission": "receiver_local_policy_choose_evictions_else_run_buffer_policy",
+            "buffer_policy": self.buffer_policy,
             "eviction_timing": "victims_locked_at_start_removed_at_completion",
             "reacquisition": "allowed_after_eviction_refused_after_receipt_until_expiry",
             "destination_delivery": "consumed_by_application_no_buffer_admission",

@@ -28,8 +28,10 @@ SCENARIOS = {
     ),
     "hub_bottleneck": ScenarioInfo(
         "A busy hub with short contacts",
-        "16 nodes: fifteen leaves repeatedly visit one hub. Short 8 kbit/s contacts and "
-        "mixed payload sizes test contact capacity, not buffer congestion.",
+        "16 nodes: fifteen leaves repeatedly visit one hub. Short 1.5 s, 8 kbit/s contacts "
+        "(1,500 bytes each) make messages compete for contact time; add --buffer-bytes to "
+        "also test buffer pressure. Payloads are at most 1,024 bytes so every size can fit "
+        "one contact.",
         default_count=180,
     ),
     "relay_corridor": ScenarioInfo(
@@ -136,7 +138,9 @@ def build_scenario(name: str, *, seed: int = 42, count: int | None = None) -> Pr
         priority = rng.choices((0, 1, 2), weights=(2, 5, 3))[0]
         # A warm-up precedes offered traffic; a drain period follows the generation window.
         creation = round(rng.uniform(120, 650), 2)
-        size = rng.choice((256, 512, 1024, 4096))
+        # A hub contact carries 1,500 bytes, so 4,096-byte payloads could never cross it.
+        sizes = (256, 512, 1024) if name == "hub_bottleneck" else (256, 512, 1024, 4096)
+        size = rng.choice(sizes)
         workload.append(
             WorkloadItem(
                 workload_id=f"msg-{i + 1:05d}",
