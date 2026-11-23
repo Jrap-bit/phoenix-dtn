@@ -80,17 +80,17 @@ class ControlModel:
     @classmethod
     def compact(cls) -> ControlModel:
         """Default: delta-encoded against the last completed exchange with that peer."""
-        return cls()
+        return CONTROL_MODELS["compact"]
 
     @classmethod
     def full(cls) -> ControlModel:
         """Pessimistic sensitivity setting: the complete advertisement at every contact."""
-        return cls(32, 16, 24, 16, delta=False)
+        return CONTROL_MODELS["full"]
 
     @classmethod
     def free(cls) -> ControlModel:
         """Zero-cost, instantaneous exchange. A diagnostic control, not a realistic default."""
-        return cls(0, 0, 0, 0, delta=False)
+        return CONTROL_MODELS["free"]
 
     @property
     def name(self) -> str:

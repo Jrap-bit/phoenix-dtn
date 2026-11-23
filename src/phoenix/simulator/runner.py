@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from phoenix.simulator.buffers import BUFFER_POLICIES
 from phoenix.simulator.contacts import load_contact_trace
 from phoenix.simulator.control import CONTROL_MODELS, ControlModel
 from phoenix.simulator.engine import (
@@ -38,6 +39,7 @@ def run_comparative_benchmark(
     transfer_overhead_bytes: int = 0,
     buffer_capacity_bytes: int | None = None,
     control_model: ControlModel | None = None,
+    buffer_policy: str = "reject",
 ) -> list[dict[str, Any]]:
     """Runs the exact same trace and workload across multiple routing policies."""
     policies = policies or ["direct", "epidemic", "spray_wait", "prophet"]
@@ -51,6 +53,7 @@ def run_comparative_benchmark(
             transfer_overhead_bytes=transfer_overhead_bytes,
             buffer_capacity_bytes=buffer_capacity_bytes,
             control_model=control_model,
+            buffer_policy=buffer_policy,
         )
         runner.schedule_contacts(contacts)
         workload = generate_workload(nodes=nodes, count=workload_count, seed=seed)
@@ -87,6 +90,15 @@ def main(args: list[str] | None = None) -> int:
         type=int,
         default=None,
         help="Per-node payload buffer capacity in bytes (default: unlimited)",
+    )
+    parser.add_argument(
+        "--buffer-policy",
+        choices=list(BUFFER_POLICIES),
+        default="reject",
+        help=(
+            "Shared rule when a full buffer receives a copy, for policies without their own: "
+            "reject (default, faithful baselines) or evict_lower_priority (matched comparisons)"
+        ),
     )
     parser.add_argument(
         "--control-model",
@@ -194,6 +206,7 @@ def main(args: list[str] | None = None) -> int:
             transfer_overhead_bytes=parsed_args.transfer_overhead_bytes,
             buffer_capacity_bytes=parsed_args.buffer_bytes,
             control_model=CONTROL_MODELS[parsed_args.control_model],
+            buffer_policy=parsed_args.buffer_policy,
         )
         runner.schedule_contacts(scenario.contacts)
         runner.schedule_workload(list(scenario.workload))
@@ -252,7 +265,7 @@ def main(args: list[str] | None = None) -> int:
         capacity = (
             "unlimited buffers"
             if parsed_args.buffer_bytes is None
-            else f"{parsed_args.buffer_bytes}-byte buffers"
+            else f"{parsed_args.buffer_bytes}-byte buffers ({parsed_args.buffer_policy})"
         )
         print(
             f"    Completion-based timing; {capacity}; node-local receipts; "

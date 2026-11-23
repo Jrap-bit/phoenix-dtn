@@ -390,15 +390,28 @@ def test_aborted_exchange_does_not_advance_the_delta_baseline():
 
 
 def test_peer_view_is_the_advertised_snapshot_not_live_remote_state():
-    # B receives "m" from C during the A<->B contact; A's view of B stays stale until B refuses.
+    # A gives C a copy of "m". Later A is busy sending "x" to B while C delivers "m" to B
+    # on a faster link. A's view of B stays stale until B refuses A's offer of "m".
     runner = prepare(
-        [("A", "B", 0, 5, 800), ("C", "B", 0, 5, 8000)],
-        [message("m", "A", "Z", size=100), message("m2", "C", "Z", size=100)],
+        [("A", "C", 0, 1, 8000), ("A", "B", 2, 9, 800), ("C", "B", 2, 9, 8000)],
+        [message("x", "A", "Z", size=200), message("m", "A", "Z", size=100)],
         control_model=FREE,
     )
-    runner.run(until=0.05)
-    assert "m" not in runner.peer_views[("A", "B")].inventory
-    assert runner.peer_views[("A", "B")].advertised_at == 0
+    runner.run(until=3)
+    assert "m" in runner.node_buffers["B"]  # ground truth: B already holds m (from C)
+    assert "m" not in runner.peer_views[("A", "B")].inventory  # A has not been told
+    assert runner.peer_views[("A", "B")].advertised_at == 2
+    runner.run(until=8)
+    refusals = [e for e in events(runner, "transfer_rejected") if e["message_id"] == "m"]
+    assert [(e["source"], e["target"], e["reason"]) for e in refusals] == [("A", "B", "duplicate")]
+    assert "m" in runner.peer_views[("A", "B")].inventory
+    into_b = [
+        e["source"]
+        for e in events(runner, "transfer_completed")
+        if e["message_id"] == "m" and e["target"] == "B"
+    ]
+    assert into_b == ["C"]
+    assert_resource_ledger(runner)
 
 
 def test_free_buffer_bytes_are_advertised():
@@ -455,3 +468,91 @@ def test_cli_accepts_buffer_and_control_options(tmp_path, capsys):
     resources = data["runs"][0]["transfer_model"]["resources"]
     assert resources["buffer_capacity_bytes"] == 3000
     assert resources["control"]["name"] == "free"
+
+
+def test_second_run_restarts_a_control_exchange_cut_off_by_the_first_horizon():
+    def make():
+        return prepare([("A", "B", 0, 10, 800)], [message(size=100)], policy="direct")
+
+    single = make()
+    single.run(until=10)
+    split = make()
+    split.run(until=0.05)  # inside the 0.8 s exchange (80 bytes at 800 bit/s)
+    assert events(split, "control_aborted")[0]["reason"] == "observation_end"
+    split.run(until=10)
+    assert single.metrics.messages_delivered == split.metrics.messages_delivered == 1
+    # The retried exchange starts again from 0.05 s and is charged in full again.
+    assert split.metrics.delays == pytest.approx([0.05 + 0.8 + 1.0])
+    assert split.metrics.wasted_control_bits == 40
+    assert_resource_ledger(split)
+
+
+# ----------------------------------------------------------------------------- shared rule
+
+
+def test_shared_rule_lets_a_baseline_evict_only_lower_priority_copies():
+    windows = [("A", "B", 0, 5, 800)]
+    workload = [
+        message("urgent", "A", "C", size=100, priority=2),
+        message("low", "B", "C", size=60, priority=0),
+        message("normal", "B", "C", size=40, priority=1),
+    ]
+    reject = prepare(windows, workload, control_model=FREE, node_buffer_capacities={"B": 100})
+    reject.run()
+    shared = prepare(
+        windows,
+        workload,
+        control_model=FREE,
+        node_buffer_capacities={"B": 100},
+        buffer_policy="evict_lower_priority",
+    )
+    shared.run()
+    assert "urgent" not in reject.node_buffers["B"]
+    assert not events(reject, "evicted")
+    # Needs 100 bytes: "low" (priority 0) then "normal" (priority 1), both below urgent.
+    assert [e["message_id"] for e in events(shared, "evicted")] == ["low", "normal"]
+    assert set(shared.node_buffers["B"]) == {"urgent"}
+    assert_resource_ledger(shared)
+
+
+def test_shared_rule_never_evicts_equal_priority_and_rejects_if_not_enough():
+    windows = [("A", "B", 0, 5, 800)]
+    workload = [
+        message("in", "A", "C", size=100, priority=1),
+        message("low", "B", "C", size=30, priority=0),
+        message("same", "B", "C", size=70, priority=1),
+    ]
+    runner = prepare(
+        windows,
+        workload,
+        control_model=FREE,
+        node_buffer_capacities={"B": 100},
+        buffer_policy="evict_lower_priority",
+    )
+    runner.run()
+    assert not events(runner, "evicted")
+    assert set(runner.node_buffers["B"]) == {"low", "same"}
+    assert events(runner, "transfer_rejected")[0]["reason"] == "buffer_full"
+
+
+def test_policy_own_eviction_rule_takes_precedence_over_the_shared_rule():
+    class KeepAll(EpidemicRouting):
+        def choose_evictions(self, local_state, incoming, bytes_needed, now):
+            return ()
+
+    runner = prepare(
+        [("A", "B", 0, 5, 800)],
+        [message("urgent", "A", "C", size=100, priority=2), message("low", "B", "C", size=80)],
+        control_model=FREE,
+        node_buffer_capacities={"B": 100},
+        buffer_policy="evict_lower_priority",
+    )
+    install(runner, "B", KeepAll())
+    runner.run()
+    assert not events(runner, "evicted")
+    assert set(runner.node_buffers["B"]) == {"low"}
+
+
+def test_unknown_buffer_policy_is_rejected():
+    with pytest.raises(ValueError, match="Unknown buffer policy"):
+        SimulationRunner("epidemic", buffer_policy="drop_random")
