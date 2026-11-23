@@ -4,6 +4,7 @@ import heapq
 
 import pytest
 
+from phoenix.simulator.control import ControlModel
 from phoenix.simulator.runner import (
     ActiveContact,
     SimulationEvent,
@@ -61,7 +62,8 @@ def test_capacity_uses_each_messages_actual_size(tmp_path) -> None:
         "down,CONTACT_DOWN,1,node-A,node-B,2400\n",
         encoding="utf-8",
     )
-    runner = SimulationRunner(policy_name="epidemic")
+    # Payload sizing only: the control exchange would otherwise use part of this exact budget.
+    runner = SimulationRunner(policy_name="epidemic", control_model=ControlModel.free())
     runner.schedule_contact_events(trace)
     runner.schedule_workload(
         [
@@ -76,7 +78,7 @@ def test_capacity_uses_each_messages_actual_size(tmp_path) -> None:
     assert runner.metrics.total_bytes_forwarded == 300
 
 
-def test_delivery_receipt_removes_all_simulated_copies(tmp_path) -> None:
+def test_delivery_receipt_reaches_only_nodes_that_learn_it(tmp_path) -> None:
     trace = tmp_path / "chain.csv"
     trace.write_text(
         "event_id,event_type,time,node_a,node_b,bandwidth_bps\n"
@@ -93,7 +95,14 @@ def test_delivery_receipt_removes_all_simulated_copies(tmp_path) -> None:
     runner.run()
 
     assert runner.metrics.messages_delivered == 1
-    assert all("m1" not in buffer for buffer in runner.node_buffers.values())
+    # The delivering relay learns from the completion acknowledgement; the source never met
+    # anyone who knew, so it still carries a stale copy.
+    assert "m1" not in runner.node_buffers["node-B"]
+    assert "m1" not in runner.node_buffers["node-C"]
+    assert "m1" in runner.node_buffers["node-A"]
+    assert set(runner.node_receipts["node-B"]) == {"m1"}
+    assert set(runner.node_receipts["node-C"]) == {"m1"}
+    assert not runner.node_receipts["node-A"]
 
 
 def test_prophet_uses_advertised_peer_predictability(tmp_path) -> None:

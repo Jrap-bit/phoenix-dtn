@@ -1,8 +1,10 @@
 """Deterministic workload generator for message injection scenarios."""
 
+import csv
 import math
 import random
 from dataclasses import dataclass
+from pathlib import Path
 
 
 @dataclass(frozen=True)
@@ -27,6 +29,8 @@ class WorkloadItem:
             raise ValueError(f"Creation time cannot be negative: {self.creation_time}")
         if not math.isfinite(self.ttl_seconds) or self.ttl_seconds <= 0:
             raise ValueError(f"TTL must be positive: {self.ttl_seconds}")
+        if isinstance(self.payload_size, bool) or not isinstance(self.payload_size, int):
+            raise TypeError("Payload size must be an integer number of bytes.")
         if self.payload_size < 0:
             raise ValueError("Payload size must not be negative.")
         if self.priority not in (0, 1, 2):
@@ -77,3 +81,46 @@ def generate_workload(
     # Sort deterministically by creation_time, then workload_id
     items.sort(key=lambda w: (w.creation_time, w.workload_id))
     return items
+
+
+WORKLOAD_FIELDS = (
+    "workload_id",
+    "source_id",
+    "destination_id",
+    "creation_time",
+    "ttl_seconds",
+    "payload_size",
+    "priority",
+    "seed",
+)
+
+
+def load_workload(filepath: str | Path) -> list[WorkloadItem]:
+    """Read explicit injection events, independently of the contact schedule."""
+    items = []
+    seen = set()
+    with Path(filepath).open(newline="", encoding="utf-8") as handle:
+        reader = csv.DictReader(handle)
+        if not reader.fieldnames or not set(WORKLOAD_FIELDS).issubset(reader.fieldnames):
+            raise ValueError(f"Workload CSV requires columns: {', '.join(WORKLOAD_FIELDS)}")
+        for row_number, row in enumerate(reader, start=2):
+            try:
+                item = WorkloadItem(
+                    workload_id=row["workload_id"].strip(),
+                    source_id=row["source_id"].strip(),
+                    destination_id=row["destination_id"].strip(),
+                    creation_time=float(row["creation_time"]),
+                    ttl_seconds=float(row["ttl_seconds"]),
+                    payload_size=int(row["payload_size"]),
+                    priority=int(row["priority"]),
+                    seed=int(row["seed"]),
+                )
+                if item.workload_id in seen:
+                    raise ValueError(f"Duplicate workload_id: {item.workload_id}")
+                seen.add(item.workload_id)
+                items.append(item)
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ValueError(f"Invalid workload row {row_number}: {exc}") from exc
+    if not items:
+        raise ValueError("Workload must contain at least one message.")
+    return sorted(items, key=lambda item: (item.creation_time, item.workload_id))

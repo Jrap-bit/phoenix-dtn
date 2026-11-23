@@ -36,6 +36,10 @@ class SprayAndWait(RoutingPolicy):
     def reset(self) -> None:
         self._tokens.clear()
 
+    def initial_copy_tokens(self, message, now: float) -> int:
+        """Public source-injection hook; the engine owns the resulting token metadata."""
+        return self.initial_tokens
+
     def _tokens_for(self, message_id: str) -> int:
         return self._tokens.get(
             message_id,

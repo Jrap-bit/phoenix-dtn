@@ -6,6 +6,47 @@ The system is designed to deliver messages when a continuous end-to-end network 
 
 ## Quick Start
 
+Explore the larger scenarios and generate a browser report:
+
+```bash
+uv run python -m phoenix.simulator.runner --list-scenarios
+uv run python -m phoenix.simulator.runner \
+  --scenario community_ferry \
+  --policy all \
+  --seed 42 \
+  --output-dir results/community_ferry
+open results/community_ferry/report.html
+```
+
+`open` is the macOS command; on other systems open `report.html` in a browser. No web server,
+account, internet connection, or frontend installation is required. The report compares policies,
+replays open contacts and observed message copies, and provides searchable outcomes/events and
+CSV/JSON exports. It is a recorded simulation report, not a live device network.
+
+Five scenarios are available: `community_ferry` (12 nodes), `hub_bottleneck` (16),
+`relay_corridor` (20), `changing_contacts` (12), and `partitioned` (10). Their contact schedules
+are fixed; the seed changes the workload. See [the scenario guide](scenarios/README.md) for their
+purposes, limitations, and exact replay commands. Existing small CSV traces remain useful tests.
+
+The first Milestone 2 package adds calculated transfer starts/completions and explicit aborts,
+including wasted wire bytes and safe token reservations. See [the timing model](docs/transfer-timing.md).
+The second package adds optional finite per-node buffers (`--buffer-bytes N`; default
+unlimited, baselines reject incoming when full), node-local delivery receipts that travel only
+through contacts, and a contact-start control exchange charged on the link
+(`--control-model compact`, the default, sends only changes since the last exchange with that
+peer; `full` resends everything each contact; `free` is a diagnostic control). See
+[the resource model](docs/resource-model.md). Results remain exploratory: contact links are
+independent, control sizes are declared rather than measured, and optional
+`--transfer-overhead-bytes` adds a fixed synthetic cost, not measured TCP framing.
+
+```bash
+uv run python -m phoenix.simulator.runner --scenario hub_bottleneck --policy all --seed 42 --buffer-bytes 4000 --output-dir results/hub_bottleneck-4k
+```
+Larger scenarios expose these assumptions; they do not make this a radio or mobility simulator.
+The report keeps those limitations visible. [AGENTS.md](AGENTS.md) defines the remaining Milestone 2
+work, research comparisons, test gates, and acceptable claims. The adaptive Phoenix policy remains
+future work; `--policy all` currently runs the four implemented baselines.
+
 ```bash
 uv sync --locked
 uv run pytest -v
@@ -451,10 +492,18 @@ phoenix-dtn/
 │       ├── simulator/
 │       │   ├── __init__.py
 │       │   ├── contacts.py
+│       │   ├── engine.py
+│       │   ├── transfers.py
+│       │   ├── workload.py
+│       │   ├── scenarios.py
+│       │   ├── diagnostics.py
+│       │   ├── tcp_demo.py
 │       │   └── runner.py
 │       └── experiments/
 │           ├── __init__.py
 │           ├── metrics.py
+│           ├── results.py
+│           ├── templates/report.html
 │           └── plots.py
 ├── tests/
 │   ├── __init__.py

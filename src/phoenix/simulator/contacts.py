@@ -28,6 +28,10 @@ class ContactEvent:
             raise ValueError(f"Event time cannot be negative: {self.time}")
         if not self.node_a.strip() or not self.node_b.strip():
             raise ValueError("Contact node IDs cannot be empty")
+        if self.event_type == ContactEventType.CONTACT_UP and (
+            isinstance(self.bandwidth_bps, bool) or not isinstance(self.bandwidth_bps, int)
+        ):
+            raise TypeError("Bandwidth must be an integer number of bits per second.")
         if self.event_type == ContactEventType.CONTACT_UP and self.bandwidth_bps <= 0:
             raise ValueError(f"Bandwidth must be positive for CONTACT_UP: {self.bandwidth_bps}")
         if self.node_a == self.node_b:

@@ -18,6 +18,8 @@ ttl_expiry.csv          -- contact opens long after messages expire
 
 from pathlib import Path
 
+import pytest
+
 from phoenix.simulator.runner import SimulationRunner
 from phoenix.simulator.workload import WorkloadItem
 
@@ -26,6 +28,9 @@ from phoenix.simulator.workload import WorkloadItem
 # ---------------------------------------------------------------------------
 
 SCENARIOS = Path("scenarios")
+# Default (compact) control exchange on a first meeting, before payloads: two 32-byte headers plus one 16-byte
+# inventory entry for the single carried message, at 1 Mbit/s.
+CONTROL_SECONDS = 8 * (2 * 32 + 16) / 1_000_000
 
 
 def _item(
@@ -174,15 +179,18 @@ class TestFourNodeChain:
 
     def test_delay_increases_with_hop_count(self) -> None:
         """
-        Delivery must happen at or after C->D contact closes (t=50 s).
-        The creation time is t=2 s, so delay should be at least 48 s.
+        C->D opens at t=40 s, the control exchange takes CONTROL_SECONDS, and payload
+        serialization takes 0.008192 s. Delay includes carrying intervals, not an artificial
+        wait until contact closure.
         """
         runner = _run(
             "four_node_chain.csv",
             [_item("msg-001", "node-A", "node-D", creation_time=2.0)],
             policy="epidemic",
         )
-        assert runner.metrics.average_delay >= 48.0
+        assert runner.metrics.delays == pytest.approx(
+            [40 + CONTROL_SECONDS + 1024 * 8 / 1_000_000 - 2]
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -298,8 +306,10 @@ class TestRepeatedContacts:
             policy="epidemic",
         )
         assert runner.metrics.messages_delivered == 1
-        # Delay must be >= time until the next contact closes (25 - 10 = 15 s)
-        assert runner.metrics.average_delay >= 15.0
+        # The next contact opens at 15 s; control then payload serialization follow.
+        assert runner.metrics.delays == pytest.approx(
+            [15 + CONTROL_SECONDS + 1024 * 8 / 1_000_000 - 10]
+        )
 
     def test_all_three_windows_carry_distinct_messages(self) -> None:
         """One message per window, each delivered in its respective window."""
@@ -409,11 +419,12 @@ class TestNarrowBandwidth:
     narrow_bandwidth.csv: 3-node chain at 800 bps (100 bytes/second).
 
     A 10-second contact window provides 1,000 bytes of capacity.
-    Default payload size = 1,024 bytes, so *exactly one* message fits per hop.
+    A default 1,024-byte payload does not fit, even when created at contact start.
+    The tests use 512-byte payloads to exercise feasible transfers.
     """
 
     def test_single_message_fits_in_narrow_window(self) -> None:
-        """One message (1,024 bytes default) should fit in a 1,000-byte window."""
+        """A 512-byte payload created at t=2 completes at t=7.12, before closure."""
         # Use a small payload that fits: 512 bytes < 1,000 bytes capacity
         runner = _run(
             "narrow_bandwidth.csv",
