@@ -166,22 +166,54 @@ What to check in v0:
   Direct delivers 0 in `hub_bottleneck`. Adjust load or buffers so that differences can appear.
 - Control bytes compared with payload bytes per policy (PRoPHET pays the most).
 
-First look (seed 101 only, 8,000 B buffers, compact control, 23 November 2026). This is
-exploratory: one seed has no confidence interval and must not be used to rank policies.
+### 5.1 Frozen v0 results (23 November 2026)
 
-| Scenario | Direct | Epidemic | Spray-and-Wait | PRoPHET |
-| --- | --- | --- | --- | --- |
-| `community_ferry` | 48/120 | 96/120 | 86/120 | 109/120 |
-| `hub_bottleneck` | 0/180 | 38/180 | 76/180 | 38/180 |
-| `relay_corridor` | 27/160 | 82/160 | 27/160 | 103/160 |
-| `changing_contacts` | 0/120 | 91/120 | 84/120 | 108/120 |
-| `partitioned` | 38/80 | 32/80 | 34/80 | 38/80 |
+Revision `851102b` (clean tree), model `milestone_2_resource_model_v1`, schema 3, compact
+control, 8,000 B buffers, seeds 101–105, bundles in `results/baseline-v0/<scenario>/seed-<n>/`
+(not committed; regenerate with the §5 loop). Values are the mean ± standard deviation across 5
+seeds of delivered/offered per class. This is **not** a confidence interval, and 5 seeds is a
+pilot, not the 20-seed evaluation.
 
-Observations: 8 KB buffers bind in every scenario (source rejections 5–75 per run), and no
-scenario is saturated, so 8 KB is a reasonable starting reference. `partitioned` delivered 0 of
-40 cross-partition messages for every policy, as it should. Rejected-offer counts are high for
-PRoPHET because it does not consult peer inventory before offering. That is faithful to the
-baseline, but Person 3 should report rejections by reason.
+| Scenario | Policy | All delivered | Urgent (p2) | Normal (p1) | Low (p0) | Transfers | Payload KB | Control KB | Source rejects |
+|---|---|---|---|---|---|---|---|---|---|
+| changing_contacts | direct | 0.00±0.00 | 0.00±0.00 | 0.00±0.00 | 0.00±0.00 | 0 | 0 | 16 | 24 |
+| changing_contacts | epidemic | 0.78±0.03 | 0.76±0.06 | 0.76±0.06 | 0.84±0.09 | 587 | 571 | 99 | 26 |
+| changing_contacts | spray_wait | 0.68±0.05 | 0.68±0.07 | 0.70±0.02 | 0.65±0.15 | 281 | 333 | 82 | 14 |
+| changing_contacts | prophet | 0.89±0.01 | 0.89±0.05 | 0.88±0.03 | 0.90±0.07 | 245 | 292 | 142 | 10 |
+| community_ferry | direct | 0.39±0.03 | 0.29±0.05 | 0.49±0.03 | 0.30±0.10 | 47 | 58 | 140 | 14 |
+| community_ferry | epidemic | 0.81±0.03 | 0.82±0.05 | 0.81±0.02 | 0.79±0.13 | 651 | 659 | 315 | 23 |
+| community_ferry | spray_wait | 0.67±0.06 | 0.63±0.05 | 0.68±0.09 | 0.68±0.11 | 322 | 336 | 234 | 22 |
+| community_ferry | prophet | 0.90±0.02 | 0.90±0.03 | 0.91±0.02 | 0.88±0.12 | 519 | 593 | 434 | 12 |
+| hub_bottleneck | direct | 0.00±0.00 | 0.00±0.00 | 0.00±0.00 | 0.00±0.00 | 0 | 0 | 23 | 40 |
+| hub_bottleneck | epidemic | 0.26±0.04 | 0.10±0.04 | 0.29±0.07 | 0.45±0.10 | 395 | 292 | 83 | 40 |
+| hub_bottleneck | spray_wait | 0.41±0.04 | 0.22±0.04 | 0.47±0.03 | 0.57±0.08 | 225 | 250 | 93 | 33 |
+| hub_bottleneck | prophet | 0.27±0.06 | 0.14±0.05 | 0.31±0.07 | 0.40±0.11 | 107 | 200 | 160 | 37 |
+| partitioned | direct | 0.45±0.05 | 0.51±0.10 | 0.43±0.07 | 0.40±0.15 | 36 | 42 | 41 | 7 |
+| partitioned | epidemic | 0.34±0.05 | 0.37±0.17 | 0.30±0.06 | 0.38±0.14 | 186 | 160 | 50 | 23 |
+| partitioned | spray_wait | 0.36±0.06 | 0.42±0.13 | 0.33±0.06 | 0.35±0.12 | 156 | 133 | 48 | 21 |
+| partitioned | prophet | 0.45±0.05 | 0.51±0.10 | 0.43±0.07 | 0.40±0.15 | 80 | 83 | 70 | 7 |
+| relay_corridor | direct | 0.21±0.04 | 0.17±0.03 | 0.23±0.06 | 0.19±0.05 | 33 | 35 | 116 | 18 |
+| relay_corridor | epidemic | 0.49±0.08 | 0.44±0.12 | 0.52±0.08 | 0.51±0.09 | 957 | 652 | 295 | 73 |
+| relay_corridor | spray_wait | 0.18±0.04 | 0.15±0.05 | 0.19±0.05 | 0.18±0.08 | 279 | 244 | 130 | 61 |
+| relay_corridor | prophet | 0.62±0.07 | 0.51±0.13 | 0.66±0.06 | 0.70±0.11 | 477 | 364 | 484 | 36 |
+
+What v0 tells us:
+
+- **Negative control passes:** 0 cross-partition deliveries for all policies over 5 seeds. In
+  `partitioned` at most about 50% is deliverable, and Direct/PRoPHET reach 0.45.
+- **The baselines are priority-blind, as expected:** urgent ≈ normal delivery almost everywhere.
+- **`hub_bottleneck` is the clearest opportunity:** urgent delivery (0.10–0.22) is far below
+  normal (0.29–0.47) for every policy, because urgent TTL is short (180 s) and hub contacts are
+  scarce. This is where a priority-aware policy should help, and where harm to normal traffic
+  will be visible. Recommended headline scenario.
+- **Flooding hurts under finite buffers:** in `partitioned` Epidemic (0.34) is below Direct (0.45),
+  and in `relay_corridor` Spray-and-Wait (0.18) is below Direct (0.21). Buffers fill with relay
+  copies. Epidemic is therefore not an upper bound in this model.
+- **PRoPHET is the strongest classic baseline** in 3 of 5 families, but pays the most control
+  bytes (estimates change at every contact).
+- **Direct delivers 0** in `hub_bottleneck` and `changing_contacts`: leaves never meet their
+  destinations directly. This is a property of the topology, not a bug.
+- **Next for Person 3:** move to 20 seeds with CIs, and add reasons to rejection counts.
 
 ---
 
