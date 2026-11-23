@@ -167,53 +167,63 @@ What to check in v0:
   Direct delivers 0 in `hub_bottleneck`. Adjust load or buffers so that differences can appear.
 - Control bytes compared with payload bytes per policy (PRoPHET pays the most).
 
-### 5.1 Frozen v0 results (23 November 2026)
+### 5.1 Frozen v0 results (re-frozen 24 November 2026)
 
-Revision `851102b` (clean tree), model `milestone_2_resource_model_v1`, schema 3, compact
-control, 8,000 B buffers, seeds 101–105, bundles in `results/baseline-v0/<scenario>/seed-<n>/`
-(not committed; regenerate with the §5 loop). Values are the mean ± standard deviation across 5
-seeds of delivered/offered per class. This is **not** a confidence interval, and 5 seeds is a
-pilot, not the 20-seed evaluation.
+Revision `580fb87` (clean tree), model `milestone_2_resource_model_v1`, schema 3, compact
+control, 8,000 B buffers, buffer policy `reject`, seeds 101–105. Bundles are in
+`results/baseline-v0/<scenario>/seed-<n>/` (not committed; regenerate with the §5 loop). Values
+are the mean ± standard deviation across 5 seeds of delivered/offered per class. This is **not**
+a confidence interval, and 5 seeds is a pilot, not the 20-seed evaluation.
 
-| Scenario | Policy | All delivered | Urgent (p2) | Normal (p1) | Low (p0) | Transfers | Payload KB | Control KB | Source rejects |
-|---|---|---|---|---|---|---|---|---|---|
-| changing_contacts | direct | 0.00±0.00 | 0.00±0.00 | 0.00±0.00 | 0.00±0.00 | 0 | 0 | 16 | 24 |
-| changing_contacts | epidemic | 0.78±0.03 | 0.76±0.06 | 0.76±0.06 | 0.84±0.09 | 587 | 571 | 99 | 26 |
-| changing_contacts | spray_wait | 0.68±0.05 | 0.68±0.07 | 0.70±0.02 | 0.65±0.15 | 281 | 333 | 82 | 14 |
-| changing_contacts | prophet | 0.89±0.01 | 0.89±0.05 | 0.88±0.03 | 0.90±0.07 | 245 | 292 | 142 | 10 |
-| community_ferry | direct | 0.39±0.03 | 0.29±0.05 | 0.49±0.03 | 0.30±0.10 | 47 | 58 | 140 | 14 |
-| community_ferry | epidemic | 0.81±0.03 | 0.82±0.05 | 0.81±0.02 | 0.79±0.13 | 651 | 659 | 315 | 23 |
-| community_ferry | spray_wait | 0.67±0.06 | 0.63±0.05 | 0.68±0.09 | 0.68±0.11 | 322 | 336 | 234 | 22 |
-| community_ferry | prophet | 0.90±0.02 | 0.90±0.03 | 0.91±0.02 | 0.88±0.12 | 519 | 593 | 434 | 12 |
-| hub_bottleneck | direct | 0.00±0.00 | 0.00±0.00 | 0.00±0.00 | 0.00±0.00 | 0 | 0 | 23 | 40 |
-| hub_bottleneck | epidemic | 0.26±0.04 | 0.10±0.04 | 0.29±0.07 | 0.45±0.10 | 395 | 292 | 83 | 40 |
-| hub_bottleneck | spray_wait | 0.41±0.04 | 0.22±0.04 | 0.47±0.03 | 0.57±0.08 | 225 | 250 | 93 | 33 |
-| hub_bottleneck | prophet | 0.27±0.06 | 0.14±0.05 | 0.31±0.07 | 0.40±0.11 | 107 | 200 | 160 | 37 |
-| partitioned | direct | 0.45±0.05 | 0.51±0.10 | 0.43±0.07 | 0.40±0.15 | 36 | 42 | 41 | 7 |
-| partitioned | epidemic | 0.34±0.05 | 0.37±0.17 | 0.30±0.06 | 0.38±0.14 | 186 | 160 | 50 | 23 |
-| partitioned | spray_wait | 0.36±0.06 | 0.42±0.13 | 0.33±0.06 | 0.35±0.12 | 156 | 133 | 48 | 21 |
-| partitioned | prophet | 0.45±0.05 | 0.51±0.10 | 0.43±0.07 | 0.40±0.15 | 80 | 83 | 70 | 7 |
-| relay_corridor | direct | 0.21±0.04 | 0.17±0.03 | 0.23±0.06 | 0.19±0.05 | 33 | 35 | 116 | 18 |
-| relay_corridor | epidemic | 0.49±0.08 | 0.44±0.12 | 0.52±0.08 | 0.51±0.09 | 957 | 652 | 295 | 73 |
-| relay_corridor | spray_wait | 0.18±0.04 | 0.15±0.05 | 0.19±0.05 | 0.18±0.08 | 279 | 244 | 130 | 61 |
-| relay_corridor | prophet | 0.62±0.07 | 0.51±0.13 | 0.66±0.06 | 0.70±0.11 | 477 | 364 | 484 | 36 |
+This replaces the 23 November freeze (`851102b`). Only `hub_bottleneck` changed: its payloads
+are now capped at 1,024 B, because 4,096 B could never fit a 1,500-byte hub contact. The other
+four scenarios give identical numbers.
+
+| Scenario | Policy | All delivered | Urgent (p2) | Normal (p1) | Low (p0) | Transfers | Aborted | Payload KB | Control KB | Source rejects |
+|---|---|---|---|---|---|---|---|---|---|---|
+| changing_contacts | direct | 0.00±0.00 | 0.00±0.00 | 0.00±0.00 | 0.00±0.00 | 0 | 0 | 0 | 16 | 24 |
+| changing_contacts | epidemic | 0.78±0.03 | 0.76±0.06 | 0.76±0.06 | 0.84±0.09 | 587 | 11 | 571 | 99 | 26 |
+| changing_contacts | prophet | 0.89±0.01 | 0.89±0.05 | 0.88±0.03 | 0.90±0.07 | 245 | 3 | 292 | 142 | 10 |
+| changing_contacts | spray_wait | 0.68±0.05 | 0.68±0.07 | 0.70±0.02 | 0.65±0.15 | 281 | 9 | 333 | 82 | 14 |
+| community_ferry | direct | 0.39±0.03 | 0.29±0.05 | 0.49±0.03 | 0.30±0.10 | 47 | 0 | 58 | 140 | 14 |
+| community_ferry | epidemic | 0.81±0.03 | 0.82±0.05 | 0.81±0.02 | 0.79±0.13 | 651 | 10 | 659 | 315 | 23 |
+| community_ferry | prophet | 0.90±0.02 | 0.90±0.03 | 0.91±0.02 | 0.88±0.12 | 519 | 2 | 593 | 434 | 12 |
+| community_ferry | spray_wait | 0.67±0.06 | 0.63±0.05 | 0.68±0.09 | 0.68±0.11 | 322 | 2 | 336 | 234 | 22 |
+| hub_bottleneck | direct | 0.00±0.00 | 0.00±0.00 | 0.00±0.00 | 0.00±0.00 | 0 | 0 | 0 | 24 | 3 |
+| hub_bottleneck | epidemic | 0.24±0.04 | 0.07±0.03 | 0.28±0.06 | 0.42±0.08 | 406 | 240 | 286 | 90 | 3 |
+| hub_bottleneck | prophet | 0.32±0.07 | 0.22±0.08 | 0.34±0.07 | 0.45±0.06 | 125 | 207 | 194 | 169 | 3 |
+| hub_bottleneck | spray_wait | 0.51±0.03 | 0.32±0.07 | 0.55±0.03 | 0.72±0.06 | 291 | 200 | 240 | 112 | 2 |
+| partitioned | direct | 0.45±0.05 | 0.51±0.10 | 0.43±0.07 | 0.40±0.15 | 36 | 0 | 42 | 41 | 7 |
+| partitioned | epidemic | 0.34±0.05 | 0.37±0.17 | 0.30±0.06 | 0.38±0.14 | 186 | 3 | 160 | 50 | 23 |
+| partitioned | prophet | 0.45±0.05 | 0.51±0.10 | 0.43±0.07 | 0.40±0.15 | 80 | 1 | 83 | 70 | 7 |
+| partitioned | spray_wait | 0.36±0.06 | 0.42±0.13 | 0.33±0.06 | 0.35±0.12 | 156 | 0 | 133 | 48 | 21 |
+| relay_corridor | direct | 0.21±0.04 | 0.17±0.03 | 0.23±0.06 | 0.19±0.05 | 33 | 0 | 35 | 116 | 18 |
+| relay_corridor | epidemic | 0.49±0.08 | 0.44±0.12 | 0.52±0.08 | 0.51±0.09 | 957 | 3 | 652 | 295 | 73 |
+| relay_corridor | prophet | 0.62±0.07 | 0.51±0.13 | 0.66±0.06 | 0.70±0.11 | 477 | 1 | 364 | 484 | 36 |
+| relay_corridor | spray_wait | 0.18±0.04 | 0.15±0.05 | 0.19±0.05 | 0.18±0.08 | 279 | 0 | 244 | 130 | 61 |
 
 What v0 tells us:
 
 - **Negative control passes:** 0 cross-partition deliveries for all policies over 5 seeds. In
-  `partitioned` at most about 50% is deliverable, and Direct/PRoPHET reach 0.45.
+  `partitioned` at most about 50% is deliverable, and Direct/PRoPHET reach 0.45. The offline
+  diagnostics report no oversized payloads in any scenario.
 - **The baselines are priority-blind, as expected:** urgent ≈ normal delivery almost everywhere.
-- **`hub_bottleneck` is the clearest opportunity:** urgent delivery (0.10–0.22) is far below
-  normal (0.29–0.47) for every policy, because urgent TTL is short (180 s) and hub contacts are
-  scarce. This is where a priority-aware policy should help, and where harm to normal traffic
-  will be visible. Recommended headline scenario.
+- **`hub_bottleneck` is the clearest opportunity, and it is now clean:** urgent delivery
+  (0.07–0.32) is far below normal (0.28–0.55) for every policy, because urgent TTL is short
+  (180 s) and hub contact time is scarce. About 200–240 sends per run still abort, because a
+  1,024 B message needs about 1.0 s plus control on a 1.5 s contact, and policies cannot know
+  when a contact ends. That is genuine contact pressure, not impossible messages. Recommended
+  headline scenario.
 - **Flooding hurts under finite buffers:** in `partitioned` Epidemic (0.34) is below Direct (0.45),
   and in `relay_corridor` Spray-and-Wait (0.18) is below Direct (0.21). Buffers fill with relay
   copies. Epidemic is therefore not an upper bound in this model.
 - **PRoPHET is the strongest classic baseline** in 3 of 5 families, but pays the most control
-  bytes (estimates change at every contact).
+  bytes (estimates change at every contact). In `hub_bottleneck`, Spray-and-Wait is strongest.
 - **Direct delivers 0** in `hub_bottleneck` and `changing_contacts`: leaves never meet their
   destinations directly. This is a property of the topology, not a bug.
+- **Still open for scenarios (Person 3):** contact timing is perfectly periodic and does not
+  vary with any seed; priority is tied to TTL; there is no urgent-burst workload. See the
+  scenario review before the main matrix is frozen.
 - **Next for Person 3:** move to 20 seeds with CIs, and add reasons to rejection counts.
 
 ---
