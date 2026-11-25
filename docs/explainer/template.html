@@ -37,7 +37,7 @@
     </svg>
   </figure>
   <div class="meta">Phoenix DTN project · repository <span class="mono">phoenix-dtn</span> · document written 25 November 2026 from the code
-  and evaluation on branch <span class="mono">fix/post-23-refresh</span>. All results are from our simulator, not real radios.</div>
+  and evaluation on branch <span class="mono">fix/phoenix-peer-aging</span>. All results are from our simulator, not real radios.</div>
 </section>
 
 <h2 style="margin-top:0">Contents</h2>
@@ -290,7 +290,8 @@ reaching X?". The scores work like PRoPHET's:</p>
       Phoenix discounts this by the <b>age of B's advertisement</b>: <span class="mono">F = exp(−age / τ)</span>.
       Old news counts less.</li>
 </ul>
-<p>Phoenix only forwards to a relay whose (freshness-discounted) score for the destination is above a minimum and
+<p>Phoenix only forwards to a relay whose score for the destination (its advertised value, aged exactly like Phoenix's
+own estimates, then multiplied by F) is above a minimum and
 <b>better than mine by a margin</b>. Handing the message straight to its destination is always allowed. At cold
 start (no history) Phoenix trusts no unknown relay. These scores are heuristics, not real probabilities.</p>
 
@@ -325,10 +326,12 @@ score S = ( U·(0.5 + 0.5·B) + w·Q ) / √(size / reference_size)</div>
 nothing and the transfer is refused.</p>
 
 <div class="box warn">
-  <div class="box-title">A bug we found and fixed (PR #23)</div>
-  An earlier version multiplied a node's <i>own</i> score by a confidence factor but not the peer's, so a node could
-  rate itself below a weaker peer and forward pointlessly. Nodes also stored and advertised a score for
-  <i>themselves</i>, wasting control bytes. Both were fixed, and tuning and evaluation were re-run on the fixed code.
+  <div class="box-title">Bugs we found and fixed</div>
+  <b>PR #23:</b> an earlier version multiplied a node's <i>own</i> score by a confidence factor but not the peer's, so a
+  node could rate itself below a weaker peer and forward pointlessly; nodes also advertised a score for
+  <i>themselves</i>, wasting control bytes. <b>Later review:</b> the peer's snapshot was discounted for staleness but not
+  aged like the node's own estimate, so during long contacts an old snapshot could outrank a fresher own estimate.
+  All three were fixed, and tuning and evaluation were re-run on the fixed code.
 </div>
 
 <!-- ============ 9 ============ -->
@@ -421,7 +424,7 @@ RESULTS_SECTION
   <tr><td><span class="mono">routing/</span></td><td>All policies: direct, epidemic, spray_wait, prophet, priority_epidemic, priority_spray_wait, utility_drop, phoenix.</td></tr>
   <tr><td><span class="mono">simulator/</span></td><td>Engine, transfers, buffers, control exchange, scenarios, workload and trace import, offline diagnostics, CLI.</td></tr>
   <tr><td><span class="mono">experiments/</span></td><td>Metrics, result bundles, HTML report template, paired evaluation driver, tuning, figures, report generator.</td></tr>
-  <tr><td><span class="mono">tests/</span></td><td>303 automated tests: timing, causality, buffers, tokens, receipts, policies, artifacts.</td></tr>
+  <tr><td><span class="mono">tests/</span></td><td>304 automated tests: timing, causality, buffers, tokens, receipts, policies, artifacts.</td></tr>
   <tr><td><span class="mono">docs/</span></td><td>Method, resource model, comparators, tuning, real trace, results report.</td></tr>
 </table>
 <p><b>Live demo:</b> <span class="mono">scripts/demo.sh</span> runs the real-TCP store-carry-forward demo, then Phoenix

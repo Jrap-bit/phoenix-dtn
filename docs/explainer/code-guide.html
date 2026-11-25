@@ -48,8 +48,8 @@
       </g>
     </svg>
   </figure>
-  <div class="meta">Phoenix DTN project · Python 3.14 · about 8,300 lines in <span class="mono">src/</span>, 303 tests ·
-  written 25 November 2026 against branch <span class="mono">chore/purge-and-code-guide</span>, after removing unused code.</div>
+  <div class="meta">Phoenix DTN project · Python 3.14 · about 8,300 lines in <span class="mono">src/</span>, 304 tests ·
+  written 25 November 2026 against branch <span class="mono">fix/phoenix-peer-aging</span>, after removing unused code.</div>
 </section>
 
 <h2 style="margin-top:0">Contents</h2>
@@ -83,7 +83,7 @@ runs a command inside that exact environment. Runtime dependencies are only <b>p
   <tr><td class="mono">src/phoenix/simulator/</td><td>The discrete-event simulator, its inputs (contact traces, workloads, scenarios), the single-run CLI and the live TCP demo.</td></tr>
   <tr><td class="mono">src/phoenix/experiments/</td><td>Metrics, run bundles, the HTML report, and the multi-seed evaluation, tuning, report and figure tools.</td></tr>
   <tr><td class="mono">src/phoenix/core/</td><td>A real networked node: message model, wire framing, SQLite storage, asyncio TCP transport.</td></tr>
-  <tr><td class="mono">tests/</td><td>303 pytest tests mirroring the four packages.</td></tr>
+  <tr><td class="mono">tests/</td><td>304 pytest tests mirroring the four packages.</td></tr>
   <tr><td class="mono">scenarios/</td><td>Small hand-written contact traces (2–4 nodes) used as test fixtures and by the TCP demo.</td></tr>
   <tr><td class="mono">configs/frozen-policies.json</td><td>The tuned policy settings used by every evaluation.</td></tr>
   <tr><td class="mono">scripts/demo.sh</td><td>One-command live demo for the presentation.</td></tr>
@@ -218,7 +218,7 @@ exchange), <span class="mono">choose_evictions(local, incoming, bytes_needed, no
   <tr><td><span class="file">utility_drop.py</span> <span class="lines">182</span></td><td>Comparator B. Estimates a local meeting rate λ and copy count n, computes the marginal delivery utility of one more copy per message (class-weighted), sends by utility, and evicts lowest utility below the incoming copy.</td></tr>
 </table>
 
-<h3><span class="file">routing/phoenix.py</span><span class="lines">414 lines · the proposed method</span></h3>
+<h3><span class="file">routing/phoenix.py</span><span class="lines">421 lines · the proposed method</span></h3>
 <p><span class="mono">PhoenixConfig</span> is a frozen dataclass of every parameter (validated in <span class="mono">__post_init__</span>)
 including the four ablation switches. <span class="mono">PhoenixRouting</span> keeps per-node state: encounter estimates
 and their timestamps, inter-contact interval average, token balances, and per-message normal-service credit.</p>
@@ -226,7 +226,7 @@ and their timestamps, inter-contact interval average, token balances, and per-me
   <tr><th style="width:30%">Method</th><th>Purpose</th></tr>
   <tr><td>_age / _effective_predictability</td><td>Decay estimates by γ per aging interval since last update, without mutating state.</td></tr>
   <tr><td>_direct_update / _transitivity_update</td><td>PRoPHET-style updates on contact; transitive evidence scaled by advertisement freshness F; never for itself or the peer.</td></tr>
-  <tr><td>_local_route_score / _peer_route_score</td><td>Own aged estimate vs peer's advertised estimate × F, so both are on the same scale.</td></tr>
+  <tr><td>_local_route_score / _peer_route_score / _peer_estimate</td><td>Own aged estimate vs the peer's advertised estimate aged the same way since <span class="mono">advertised_at</span>, × F, so both are on the same scale.</td></tr>
   <tr><td>_route_benefit, _urgency, _candidate</td><td>Relay benefit B, urgency U, score S, and the token split for one message; return a <span class="mono">_Candidate</span> or nothing.</td></tr>
   <tr><td>initial_copy_tokens</td><td>Source budget from priority, deadline tightness vs observed contact interval, and local backlog.</td></tr>
   <tr><td>select_transfers</td><td>Score all eligible candidates, sort with deterministic tie-breaks, return up to <span class="mono">capacity</span> decisions.</td></tr>
@@ -415,11 +415,11 @@ caption with setting, seeds and model version.</p>
 
 <!-- ================= 10 ================= -->
 <h2>10. tests/: what is guaranteed</h2>
-<p>Run with <span class="mono">uv run pytest -q</span> (about 15 s). The folders mirror the packages. Counts are collected test cases (277 test functions; some run with several parameter sets), 303 in total.</p>
+<p>Run with <span class="mono">uv run pytest -q</span> (about 15 s). The folders mirror the packages. Counts are collected test cases (278 test functions; some run with several parameter sets), 304 in total.</p>
 <table>
   <tr><th style="width:22%">Folder</th><th class="n" style="width:10%">Test cases</th><th>What they pin down</th></tr>
   <tr><td class="mono">tests/core/</td><td class="n">42</td><td>Message/receipt validation and JSON round trips; framing limits and malformed frames; SQLite storage behaviour; TCP transport handshake and errors; node delivery and receipts.</td></tr>
-  <tr><td class="mono">tests/routing/</td><td class="n">56</td><td>Each baseline's choices; Spray token arithmetic (odd budgets, one token); PRoPHET updates; Phoenix scoring, token conservation, cold start, stale advertisements, credit, eviction plans and ablations; comparators A and B.</td></tr>
+  <tr><td class="mono">tests/routing/</td><td class="n">57</td><td>Each baseline's choices; Spray token arithmetic (odd budgets, one token); PRoPHET updates; Phoenix scoring, token conservation, cold start, stale advertisements, credit, eviction plans and ablations; comparators A and B.</td></tr>
   <tr><td class="mono">tests/simulator/</td><td class="n">161</td><td>Exact transfer timing and boundary cases (finish exactly at closure or expiry), no zero-time multi-hop teleporting, event ordering, finite buffers and evictions, receipts and control charging, scenario/trace validation, trace import, workload knobs, Phoenix in the engine, CLI and the TCP demo.</td></tr>
   <tr><td class="mono">tests/experiments/</td><td class="n">44</td><td>Metrics, bundles and report HTML (including escaping), evaluation driver statistics, tuning protocol, report generator, figures.</td></tr>
 </table>

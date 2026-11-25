@@ -5,6 +5,7 @@ Usage (after the evaluation in docs/results-report.md section 8 has run):
 """
 
 import csv
+import json
 import shutil
 import subprocess
 import sys
@@ -160,6 +161,8 @@ def fill(template: str) -> str:
     trace = summary(EVAL / "main/hs2013_block1/summary.csv")
     part = summary(EVAL / "main/partitioned/summary.csv")
     hp = paired(EVAL / "main/hub_bottleneck/paired.csv")
+    manifest = json.loads((EVAL / "main/hub_bottleneck/manifest.json").read_text())
+    revision = manifest["git_revision"][:7]
 
     def d(comp: str, metric: str) -> str:
         r = hp[(comp, metric)]
@@ -178,7 +181,7 @@ def fill(template: str) -> str:
     )
     results = f"""
 <p>All numbers: mean of 20 paired seeds (101–120), 8,000-byte buffers, frozen tuned settings, revision
-<span class="mono">f199a0b</span>. Ratios are over <b>all offered</b> messages of that class.</p>
+<span class="mono">{revision}</span>. Ratios are over <b>all offered</b> messages of that class.</p>
 <h3>12.1 Phoenix against the best competitor, per scenario</h3>
 {main_table()}
 <p class="small">"Best other" is the highest of the six non-Phoenix methods in that column. Bold Phoenix value =
@@ -208,14 +211,15 @@ significantly better, <span style="color:#c2410c;font-weight:700">−</span> sig
     {trace[("phoenix", "relaxed_reachable_ratio")]:.2f}). Phoenix behaves almost like Direct: about
     {trace[("phoenix", "transfers_completed")]:.0f} transfers per run, and its cost is almost all control traffic
     ({trace[("phoenix", "control_wire_bytes")] / 1e6:.1f} MB control vs
-    {trace[("phoenix", "payload_wire_bytes")] / 1000:.1f} kB payload per run). The fix in PR #23 did not
-    change this; the cause is not yet identified.</li>
+    {trace[("phoenix", "payload_wire_bytes")] / 1000:.1f} kB payload per run). Neither Phoenix fix
+    changed this; the cause is not yet identified.</li>
 </ul>
 <h3>12.5 What the ablations say</h3>
 <ul>
-  <li><b>Relay estimates matter most.</b> Removing them costs 0.31–0.85 urgent on-time in every synthetic
+  <li><b>Relay estimates matter most.</b> Removing them costs 0.30–0.85 urgent on-time in every synthetic
     scenario.</li>
-  <li><b>Adaptive copies help urgent traffic</b> by 0.04–0.21 in four of five synthetic scenarios.</li>
+  <li><b>Adaptive copies help urgent traffic</b> by 0.12–0.21 in three synthetic scenarios; the gain is
+    marginal in community_ferry and absent in the hub.</li>
   <li><b>The fairness credit barely matters</b> at the tuned weight; only in the hub does it trade a little
     urgent delivery (−0.03) for normal (+0.02).</li>
   <li><b>Phoenix's own eviction rule does not help</b>; the simple shared rule delivers slightly more normal
