@@ -39,7 +39,12 @@ from phoenix.simulator.buffers import BUFFER_POLICIES
 from phoenix.simulator.contacts import load_contact_trace
 from phoenix.simulator.control import CONTROL_MODELS
 from phoenix.simulator.diagnostics import diagnose
-from phoenix.simulator.engine import MODEL_VERSION, SimulationRunner, create_routing_policy
+from phoenix.simulator.engine import (
+    MODEL_VERSION,
+    SimulationRunner,
+    create_routing_policy,
+    policy_parameters,
+)
 from phoenix.simulator.scenarios import (
     DEFAULT_TTLS,
     SCENARIOS,
@@ -152,6 +157,36 @@ def parse_sweep(text: str) -> tuple[str, list[Any]]:
     if len(set(map(str, values))) != len(values):
         raise ValueError("A sweep lists a value twice.")
     return factor, values
+
+
+def split_label(entry: str) -> tuple[str, str]:
+    """``label=spec`` gives a display label for a policy spec; a plain spec labels itself.
+
+    A ``=`` before the first ``:`` separates the label (``phoenix=phoenix:normal_credit_weight=0.1``);
+    a ``=`` after it belongs to a parameter (``spray_wait:initial_tokens=8``).
+    """
+    entry = entry.strip()
+    equals, colon = entry.find("="), entry.find(":")
+    if equals != -1 and (colon == -1 or equals < colon):
+        label, spec = entry[:equals].strip(), entry[equals + 1 :].strip()
+        if not label or not spec or ":" in label:
+            raise ValueError(f"Invalid labelled policy {entry!r}; use label=name[:key=value...].")
+        return label, spec
+    return entry, entry
+
+
+def read_policy_entries(text: str) -> list[str]:
+    """``all``, a comma-separated list, or ``@path`` to a JSON list of policy entries."""
+    text = text.strip()
+    if text.lower() == "all":
+        return list(BASELINE_POLICIES)
+    if text.startswith("@"):
+        data = json.loads(Path(text[1:]).read_text(encoding="utf-8"))
+        entries = data["policies"] if isinstance(data, dict) else data
+        if not isinstance(entries, list) or not all(isinstance(e, str) for e in entries):
+            raise ValueError(f"{text[1:]} must hold a JSON list of policy entries.")
+        return [e.strip() for e in entries if e.strip()]
+    return [p.strip() for p in text.split(",") if p.strip()]
 
 
 def parse_seeds(text: str) -> list[int]:
@@ -270,8 +305,13 @@ def run_seed(
     bundle_dir: Path | None,
     *,
     starvation_deferrals: int = DEFAULT_STARVATION_DEFERRALS,
+    policy_specs: dict[str, str] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Run every policy on one identical scenario/workload; failures become recorded rows."""
+    """Run every policy on one identical scenario/workload; failures become recorded rows.
+
+    ``policies`` are display labels; ``policy_specs`` maps a label to the exact policy spec
+    (``name:key=value``) when they differ.
+    """
     if isinstance(source, str):
         source = ScenarioSource(source)
     scenario = source.prepare(seed, setting)
@@ -279,11 +319,13 @@ def run_seed(
     contacts_sha, workload_sha = input_hashes(scenario)
     rows: list[dict[str, Any]] = []
     runs: list[dict] = []
+    specs = policy_specs or {}
     for policy in policies:
+        spec = specs.get(policy, policy)
         base = {"scenario": source.name, "seed": seed, "policy": policy}
         try:
             runner = SimulationRunner(
-                policy_name=policy,
+                policy_name=spec,
                 transfer_overhead_bytes=setting.transfer_overhead_bytes,
                 buffer_capacity_bytes=setting.buffer_bytes,
                 control_model=CONTROL_MODELS[setting.control_model],
@@ -293,6 +335,8 @@ def run_seed(
             runner.schedule_workload(list(scenario.workload))
             runner.run(until=scenario.end_time)
             result = build_policy_result(runner, scenario.workload, arrivals)
+            # Rows and bundles use the display label; the exact spec stays with the run.
+            result["policy"], result["policy_spec"] = policy, spec
             outcome = run_outcomes(
                 result,
                 split_time=scenario.phase_change_time,
@@ -320,7 +364,9 @@ def run_seed(
         "messages": len(scenario.workload),
         "end_time": scenario.end_time,
         "phase_change_time": scenario.phase_change_time,
-        "replay_commands": source.replay_commands(seed, policies, setting, bundle),
+        "replay_commands": source.replay_commands(
+            seed, [specs.get(policy, policy) for policy in policies], setting, bundle
+        ),
     }
     return rows, provenance
 
@@ -434,10 +480,12 @@ def evaluate_scenario(
     bootstrap_seed: int = 0,
     bundles: bool = False,
     starvation_deferrals: int = DEFAULT_STARVATION_DEFERRALS,
+    policy_specs: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Run one scenario across seeds and policies; write CSV/JSON artifacts; return the manifest."""
     if isinstance(source, str):
         source = ScenarioSource(source)
+    specs = {policy: (policy_specs or {}).get(policy, policy) for policy in policies}
     output_dir.mkdir(parents=True, exist_ok=True)
     rows: list[dict[str, Any]] = []
     provenance = []
@@ -449,6 +497,7 @@ def evaluate_scenario(
             setting,
             output_dir / "bundles" if bundles else None,
             starvation_deferrals=starvation_deferrals,
+            policy_specs=specs,
         )
         rows.extend(seed_rows)
         provenance.append(seed_provenance)
@@ -476,6 +525,8 @@ def evaluate_scenario(
         "trace_ttl_scale": None if source.trace_path is None else source.trace_ttl_scale,
         "seeds": seeds,
         "policies": policies,
+        "policy_specs": specs,
+        "policy_parameters": {label: policy_parameters(spec) for label, spec in specs.items()},
         "focus": focus,
         "setting": asdict(setting),
         "statistics": {
@@ -656,18 +707,20 @@ def main(args: list[str] | None = None) -> int:
         sweep = parse_sweep(parsed.sweep) if parsed.sweep else None
     except ValueError as exc:
         parser.error(str(exc))
-    policies = (
-        list(BASELINE_POLICIES)
-        if parsed.policies.strip().lower() == "all"
-        else [p.strip() for p in parsed.policies.split(",") if p.strip()]
-    )
+    try:
+        entries = read_policy_entries(parsed.policies)
+        labelled = [split_label(entry) for entry in entries]
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+    policies = [label for label, _ in labelled]
+    policy_specs = dict(labelled)
     if len(policies) != len(set(policies)):
         parser.error("--policies lists a policy twice")
-    for policy in policies:
+    for label, spec in labelled:
         try:
-            create_routing_policy(policy)
+            create_routing_policy(spec)
         except ValueError as exc:
-            parser.error(str(exc))
+            parser.error(f"{label}: {exc}")
     focus = parsed.focus or ("phoenix" if "phoenix" in policies else policies[0])
     if focus not in policies:
         parser.error(f"--focus {focus!r} is not among --policies")
@@ -719,6 +772,7 @@ def main(args: list[str] | None = None) -> int:
         "bootstrap_seed": parsed.bootstrap_seed,
         "bundles": parsed.bundles,
         "starvation_deferrals": parsed.starvation_deferrals,
+        "policy_specs": policy_specs,
     }
     failed = 0
     for source in sources:

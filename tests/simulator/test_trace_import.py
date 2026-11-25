@@ -101,3 +101,20 @@ def test_invalid_options_and_empty_results_are_rejected(tmp_path):
     source.write_text("1 1 0 5\n", encoding="utf-8")
     with pytest.raises(SystemExit):
         main([str(source), "--output", str(tmp_path / "x.csv"), "--bandwidth-bps", "10"])
+
+
+def test_point_sample_format_merges_consecutive_samples_into_contacts():
+    # SocioPatterns-style rows: "time node_a node_b", one row per 20 s proximity sample.
+    lines = ["0 1 2", "20 1 2", "40 1 2", "100 1 2", "20 3 4"]
+    options = ImportOptions(bandwidth_bps=1000, columns=(1, 2, 0), sample_duration=20.0)
+    rows, report = convert(lines, options)
+    contacts = [(r["node_a"], r["node_b"], float(r["time"]), r["event_type"]) for r in rows]
+    assert ("n1", "n2", 0.0, "CONTACT_UP") in contacts
+    assert ("n1", "n2", 60.0, "CONTACT_DOWN") in contacts  # 0-20, 20-40, 40-60 merged
+    assert ("n1", "n2", 100.0, "CONTACT_UP") in contacts
+    assert report.merged_intervals == 2
+    assert report.contacts_written == 3
+    with pytest.raises(ValueError):
+        ImportOptions(bandwidth_bps=1000, columns=(0, 1, 2, 3), sample_duration=20.0)
+    with pytest.raises(ValueError):
+        ImportOptions(bandwidth_bps=1000, columns=(0, 1, 2), sample_duration=0.0)

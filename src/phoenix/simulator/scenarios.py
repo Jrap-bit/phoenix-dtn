@@ -47,6 +47,13 @@ SCENARIOS = {
         "12 nodes: a hub, ten leaves and a replacement relay. After 450 s, five leaves "
         "move their meetings to the new relay. Tests adaptation to old encounter estimates.",
     ),
+    "random_communities": ScenarioInfo(
+        "Random meetings in four communities",
+        "20 nodes in four communities of five. Every pair meets at random (exponential gaps, "
+        "mean 120 s inside a community and 900 s across; exponential contacts, mean 8 s). "
+        "Unlike the other scenarios, contacts change with the seed (own random stream).",
+        default_count=140,
+    ),
     "partitioned": ScenarioInfo(
         "Two permanently separated communities",
         "10 nodes: two groups of five with no bridge. Half the messages stay within a "
@@ -215,6 +222,9 @@ def build_scenario(
             elif name == "relay_corridor":
                 for i in range(3):
                     contact(base + 24 + i * 10, 8, groups[i][0], groups[i + 1][0], 32_000)
+    elif name == "random_communities":
+        groups = [[f"c{g + 1}-n{i + 1}" for i in range(5)] for g in range(4)]
+        _random_community_contacts(groups, seed, info.duration, contact)
     else:
         leaf_count = 15 if name == "hub_bottleneck" else 10
         leaves = [f"leaf-{i + 1:02d}" for i in range(leaf_count)]
@@ -273,6 +283,42 @@ def build_scenario(
         seed,
         switch_at if name == "changing_contacts" else None,
     )
+
+
+# random_communities: mean gap between meetings of one pair (s), mean contact length (s), rate.
+RANDOM_INTRA_GAP = 120.0
+RANDOM_INTER_GAP = 900.0
+RANDOM_MEAN_DURATION = 8.0
+RANDOM_MIN_DURATION = 1.0
+RANDOM_BPS = 64_000
+
+
+def _random_community_contacts(
+    groups: list[list[str]],
+    seed: int,
+    horizon: float,
+    contact: Callable[..., None],
+) -> None:
+    """Seeded stochastic contacts: every node pair meets as an independent renewal process.
+
+    Gaps are exponential (mean 120 s inside a community, 900 s across), contact lengths are
+    exponential with mean 8 s and a 1 s floor, and a pair's next meeting starts only after its
+    previous one ends, so a pair never has overlapping contacts. Contacts use their own random
+    stream, independent of the workload stream, and change with the seed.
+    """
+    rng = random.Random(f"phoenix-contacts:random_communities:{seed}")
+    community = {node: index for index, group in enumerate(groups) for node in group}
+    nodes = [node for group in groups for node in group]
+    for a, b in combinations(nodes, 2):
+        gap = RANDOM_INTRA_GAP if community[a] == community[b] else RANDOM_INTER_GAP
+        time = rng.expovariate(1.0 / gap)
+        while time < horizon:
+            length = max(RANDOM_MIN_DURATION, rng.expovariate(1.0 / RANDOM_MEAN_DURATION))
+            length = min(length, horizon - time)
+            if length > 0:
+                contact(round(time, 3), round(length, 3), a, b, RANDOM_BPS)
+            # A small floor keeps millisecond rounding from making a pair's contacts touch.
+            time += length + max(0.01, rng.expovariate(1.0 / gap))
 
 
 def _contact_events(windows: list[tuple[float, float, str, str, int]]) -> list[ContactEvent]:

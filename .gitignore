@@ -222,3 +222,6 @@ __marimo__/
 
 # Generated experiment bundles; retain configurations and generators in source control.
 /results/
+
+desktop.ini
+desktop.ini.bak

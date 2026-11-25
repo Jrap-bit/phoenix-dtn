@@ -125,6 +125,14 @@ def run_outcomes(
 
     row: dict[str, Any] = _message_counts("", messages)
     row["late_deliveries"] = sum(not _is_on_time(m) for m in delivered)
+    # Offline oracle diagnostics (never policy inputs). A delivery without even a relaxed
+    # temporal path would be an engine bug, so this must always be 0. The reachable ratio is an
+    # optimistic upper bound that ignores queues, buffers and control traffic.
+    if messages and "relaxed_reachable" in messages[0]:
+        row["delivered_without_relaxed_path"] = sum(not m["relaxed_reachable"] for m in delivered)
+        row["relaxed_reachable_ratio"] = _ratio(
+            sum(bool(m["relaxed_reachable"]) for m in messages), len(messages)
+        )
     for priority, name in PRIORITY_CLASSES.items():
         row.update(_message_counts(f"{name}_", [m for m in messages if m["priority"] == priority]))
 

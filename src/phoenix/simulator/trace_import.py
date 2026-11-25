@@ -41,19 +41,35 @@ PROVENANCE_SCHEMA = "phoenix_trace_import_v1"
 @dataclass(frozen=True)
 class ImportOptions:
     bandwidth_bps: int
-    columns: tuple[int, int, int, int] = (0, 1, 2, 3)
+    # node_a, node_b, start, end; or node_a, node_b, time with ``sample_duration`` set.
+    columns: tuple[int, ...] = (0, 1, 2, 3)
     time_unit: float = 1.0
     min_duration: float = 0.0
     window_start: float | None = None
     window_end: float | None = None
     rebase: bool = True
     node_prefix: str = "n"
+    # For point-sample formats ("i and j were in contact at time t"): each sample becomes a
+    # contact [t, t + sample_duration] seconds; consecutive samples merge into one contact.
+    sample_duration: float | None = None
 
     def __post_init__(self) -> None:
         if isinstance(self.bandwidth_bps, bool) or self.bandwidth_bps <= 0:
             raise ValueError("Assigned bandwidth must be a positive number of bits per second.")
-        if len(self.columns) != 4 or len(set(self.columns)) != 4 or min(self.columns) < 0:
-            raise ValueError("Columns must be four distinct non-negative indexes.")
+        expected = 3 if self.sample_duration is not None else 4
+        if (
+            len(self.columns) != expected
+            or len(set(self.columns)) != expected
+            or min(self.columns) < 0
+        ):
+            raise ValueError(
+                f"Columns must be {expected} distinct non-negative indexes "
+                + ("(node_a, node_b, time)." if expected == 3 else "(node_a, node_b, start, end).")
+            )
+        if self.sample_duration is not None and (
+            not math.isfinite(self.sample_duration) or self.sample_duration <= 0
+        ):
+            raise ValueError("Sample duration must be a positive number of seconds.")
         if not math.isfinite(self.time_unit) or self.time_unit <= 0:
             raise ValueError("Time unit must be a positive number of seconds.")
         if not math.isfinite(self.min_duration) or self.min_duration < 0:
@@ -96,7 +112,8 @@ def read_intervals(
     lines: list[str], options: ImportOptions, report: ImportReport
 ) -> list[tuple[str, str, float, float]]:
     """Parse, filter and clip raw intervals; every rejected row is counted by reason."""
-    a_col, b_col, start_col, end_col = options.columns
+    a_col, b_col, start_col = options.columns[:3]
+    end_col = options.columns[3] if len(options.columns) == 4 else None
     needed = max(options.columns) + 1
     intervals = []
     for line in lines:
@@ -110,7 +127,11 @@ def read_intervals(
             continue
         try:
             start = float(fields[start_col]) * options.time_unit
-            end = float(fields[end_col]) * options.time_unit
+            end = (
+                start + options.sample_duration
+                if end_col is None and options.sample_duration is not None
+                else float(fields[end_col]) * options.time_unit
+            )
         except ValueError:
             report.dropped["malformed"] += 1
             continue
@@ -230,8 +251,9 @@ def import_trace(
                 "node_a": options.columns[0],
                 "node_b": options.columns[1],
                 "start": options.columns[2],
-                "end": options.columns[3],
+                "end": options.columns[3] if len(options.columns) == 4 else None,
             },
+            "sample_duration_seconds": options.sample_duration,
             "time_unit_seconds": options.time_unit,
             "min_duration_seconds": options.min_duration,
             "window_start_seconds": options.window_start,
@@ -275,8 +297,9 @@ def main(args: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--columns",
-        default="0,1,2,3",
-        help="Zero-based indexes of node_a,node_b,start,end (default 0,1,2,3)",
+        default=None,
+        help="Zero-based indexes of node_a,node_b,start,end (default 0,1,2,3), or "
+        "node_a,node_b,time with --sample-duration (default 0,1,2)",
     )
     parser.add_argument(
         "--time-unit", type=float, default=1.0, help="Seconds per source time unit (default 1)"
@@ -286,6 +309,12 @@ def main(args: list[str] | None = None) -> int:
     parser.add_argument("--window-end", type=float, help="Clip: keep time before this (s)")
     parser.add_argument("--no-rebase", action="store_true", help="Keep original time origin")
     parser.add_argument(
+        "--sample-duration",
+        type=float,
+        help="Point-sample format: rows are 'node_a node_b time'; each lasts this many seconds "
+        "(use with --columns a,b,t)",
+    )
+    parser.add_argument(
         "--node-prefix", default="n", help="Prefix for numeric node IDs (default 'n'; '' for none)"
     )
     parser.add_argument("--source-name", help="Dataset name and version, for provenance")
@@ -293,7 +322,8 @@ def main(args: list[str] | None = None) -> int:
     parser.add_argument("--url", help="Where the dataset was obtained, for provenance")
     parsed = parser.parse_args(args)
     try:
-        columns = tuple(int(c) for c in parsed.columns.split(","))
+        default_columns = "0,1,2" if parsed.sample_duration is not None else "0,1,2,3"
+        columns = tuple(int(c) for c in (parsed.columns or default_columns).split(","))
         options = ImportOptions(
             bandwidth_bps=parsed.bandwidth_bps,
             columns=columns,  # type: ignore[arg-type]
@@ -303,6 +333,7 @@ def main(args: list[str] | None = None) -> int:
             window_end=parsed.window_end,
             rebase=not parsed.no_rebase,
             node_prefix=parsed.node_prefix,
+            sample_duration=parsed.sample_duration,
         )
         provenance = import_trace(
             parsed.source,

@@ -1,0 +1,68 @@
+{
+  "protocol": "docs/tuning.md",
+  "tuning_seeds": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "tuning_scenarios": [
+    "community_ferry",
+    "hub_bottleneck",
+    "relay_corridor",
+    "changing_contacts",
+    "random_communities"
+  ],
+  "reference_setting": {
+    "buffer_bytes": 8000,
+    "buffer_policy": "reject",
+    "control_model": "compact"
+  },
+  "chosen": {
+    "phoenix": {
+      "parameter": "normal_credit_weight",
+      "value": 0.05,
+      "default": 0.35,
+      "objective": 0.6329101803700509
+    },
+    "spray_wait": {
+      "parameter": "initial_tokens",
+      "value": 8,
+      "default": 4,
+      "objective": 0.5295162721731228
+    },
+    "prophet": {
+      "parameter": "p_init",
+      "value": 0.65,
+      "default": 0.75,
+      "objective": 0.6416960738277542
+    },
+    "priority_spray_wait": {
+      "parameter": "urgent_tokens",
+      "value": 32,
+      "default": 8,
+      "objective": 0.5686393851797171
+    },
+    "utility_drop": {
+      "parameter": "urgent_weight",
+      "value": 2.0,
+      "default": 4.0,
+      "objective": 0.6848705051059127
+    }
+  },
+  "policies": [
+    "phoenix=phoenix:normal_credit_weight=0.05",
+    "phoenix_no_relay_estimates=phoenix_no_relay_estimates:normal_credit_weight=0.05",
+    "phoenix_fixed_copies=phoenix_fixed_copies:normal_credit_weight=0.05",
+    "phoenix_no_fairness_credit=phoenix_no_fairness_credit:normal_credit_weight=0.05",
+    "phoenix_shared_eviction=phoenix_shared_eviction:normal_credit_weight=0.05",
+    "spray_wait=spray_wait:initial_tokens=8",
+    "prophet=prophet:p_init=0.65",
+    "priority_spray_wait=priority_spray_wait:urgent_tokens=32",
+    "utility_drop=utility_drop:urgent_weight=2.0",
+    "direct",
+    "epidemic",
+    "priority_epidemic"
+  ]
+}

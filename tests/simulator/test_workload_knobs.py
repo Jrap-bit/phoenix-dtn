@@ -1,5 +1,7 @@
 """Experiment workload knobs and imported-trace scenarios keep defaults reproducible."""
 
+from itertools import pairwise
+
 import pytest
 
 from phoenix.simulator.contacts import ContactEvent, ContactEventType
@@ -130,3 +132,29 @@ def test_runner_accepts_knobs_for_scenarios_only(tmp_path, capsys):
     assert "messages_created: 13" in capsys.readouterr().out
     with pytest.raises(SystemExit):
         runner_main(["--urgent-share", "0.5"])
+
+
+def test_random_communities_contacts_vary_by_seed_and_never_overlap_per_pair():
+    first = build_scenario("random_communities", seed=1)
+    assert first == build_scenario("random_communities", seed=1)
+    assert first.contacts != build_scenario("random_communities", seed=2).contacts
+    # Workload stays independent of the contact stream: same seed, same message plan.
+    assert [m.creation_time for m in first.workload] == [
+        m.creation_time for m in build_scenario("random_communities", seed=1).workload
+    ]
+    windows: dict[tuple[str, str], list[tuple[float, float]]] = {}
+    ups = {}
+    for event in first.contacts:
+        key = tuple(sorted((event.node_a, event.node_b)))
+        if event.event_type == ContactEventType.CONTACT_UP:
+            ups[event.event_id.removesuffix("-up")] = event.time
+        else:
+            windows.setdefault(key, []).append(
+                (ups[event.event_id.removesuffix("-down")], event.time)
+            )
+    for spans in windows.values():
+        spans.sort()
+        for (_, end), (start, _) in pairwise(spans):
+            assert end < start
+    nodes = {n for e in first.contacts for n in (e.node_a, e.node_b)}
+    assert len(nodes) == 20 and all(e.time <= first.end_time for e in first.contacts)
