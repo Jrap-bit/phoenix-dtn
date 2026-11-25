@@ -1,4 +1,4 @@
-"""Fill the explainer template with numbers read from the evaluation CSVs, then print it to PDF.
+"""Build both PDFs: the project explainer (filled from evaluation CSVs) and the static code guide.
 
 Usage (after the evaluation in docs/results-report.md section 8 has run):
     uv run python docs/explainer/build.py
@@ -255,19 +255,7 @@ control: {no_path:.0f}). In <span class="mono">partitioned</span>, no method exc
     return template
 
 
-def main() -> int:
-    out_html = ROOT / "results/explainer/phoenix-explained.html"
-    out_html.parent.mkdir(parents=True, exist_ok=True)
-    out_html.write_text(fill((HERE / "template.html").read_text()), encoding="utf-8")
-    chrome = (
-        CHROME
-        if Path(CHROME).exists()
-        else shutil.which("google-chrome") or shutil.which("chromium")
-    )
-    if not chrome:
-        print(f"[+] {out_html} (no Chrome found; print it to PDF from a browser)")
-        return 0
-    pdf = HERE / "phoenix-explained.pdf"
+def print_pdf(chrome: str, page: Path, pdf: Path) -> None:
     subprocess.run(
         [
             chrome,
@@ -275,12 +263,30 @@ def main() -> int:
             "--disable-gpu",
             "--no-pdf-header-footer",
             f"--print-to-pdf={pdf}",
-            out_html.as_uri(),
+            page.as_uri(),
         ],
         check=True,
         capture_output=True,
     )
     print(f"[+] {pdf}")
+
+
+def main() -> int:
+    out_dir = ROOT / "results/explainer"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy(HERE / "style.css", out_dir / "style.css")
+    out_html = out_dir / "phoenix-explained.html"
+    out_html.write_text(fill((HERE / "template.html").read_text()), encoding="utf-8")
+    chrome = (
+        CHROME
+        if Path(CHROME).exists()
+        else shutil.which("google-chrome") or shutil.which("chromium")
+    )
+    if not chrome:
+        print(f"[+] {out_html} (no Chrome found; print it and code-guide.html from a browser)")
+        return 0
+    print_pdf(chrome, out_html, HERE / "phoenix-explained.pdf")
+    print_pdf(chrome, HERE / "code-guide.html", HERE / "code-guide.pdf")
     return 0
 
 
