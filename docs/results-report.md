@@ -43,13 +43,13 @@ scenarios or settings. Ratios use all offered messages of a class as the denomin
 <!-- BEGIN GENERATED: setup -->
 | Scenario | Seeds | Messages / seed | Buffer | Control | Model | Revision (dirty) |
 |---|---|---|---|---|---|---|
-| changing_contacts | 101–120 (n=20) | 120 | 8000 B (reject) | compact | milestone_2_resource_model_v1 | f199a0b (False) |
-| community_ferry | 101–120 (n=20) | 120 | 8000 B (reject) | compact | milestone_2_resource_model_v1 | f199a0b (False) |
-| hs2013_block1 | 101–120 (n=20) | 120 | 8000 B (reject) | compact | milestone_2_resource_model_v1 | f199a0b (True) |
-| hub_bottleneck | 101–120 (n=20) | 180 | 8000 B (reject) | compact | milestone_2_resource_model_v1 | f199a0b (False) |
-| partitioned | 101–120 (n=20) | 80 | 8000 B (reject) | compact | milestone_2_resource_model_v1 | f199a0b (False) |
-| random_communities | 101–120 (n=20) | 140 | 8000 B (reject) | compact | milestone_2_resource_model_v1 | f199a0b (False) |
-| relay_corridor | 101–120 (n=20) | 160 | 8000 B (reject) | compact | milestone_2_resource_model_v1 | f199a0b (False) |
+| changing_contacts | 101–120 (n=20) | 120 | 8000 B (reject) | compact | milestone_2_resource_model_v1 | b8c315d (True) |
+| community_ferry | 101–120 (n=20) | 120 | 8000 B (reject) | compact | milestone_2_resource_model_v1 | b8c315d (True) |
+| hs2013_block1 | 101–120 (n=20) | 120 | 8000 B (reject) | compact | milestone_2_resource_model_v1 | b8c315d (True) |
+| hub_bottleneck | 101–120 (n=20) | 180 | 8000 B (reject) | compact | milestone_2_resource_model_v1 | b8c315d (True) |
+| partitioned | 101–120 (n=20) | 80 | 8000 B (reject) | compact | milestone_2_resource_model_v1 | b8c315d (True) |
+| random_communities | 101–120 (n=20) | 140 | 8000 B (reject) | compact | milestone_2_resource_model_v1 | b8c315d (True) |
+| relay_corridor | 101–120 (n=20) | 160 | 8000 B (reject) | compact | milestone_2_resource_model_v1 | b8c315d (True) |
 <!-- END GENERATED: setup -->
 
 ## 5. Results
@@ -63,11 +63,11 @@ least 5 times and not delivered on time.
 <!-- BEGIN GENERATED: results-community_ferry -->
 | Policy | Urgent | Normal | Low | Bytes / delivery | Normal starved |
 |---|---|---|---|---|---|
-| phoenix | 0.97 [0.96, 0.98] | 0.90 [0.87, 0.92] | 0.71 [0.67, 0.76] | 6676 [6549, 6809] | 0.00 [0.00, 0.00] |
+| phoenix | 0.97 [0.96, 0.98] | 0.90 [0.88, 0.92] | 0.73 [0.67, 0.77] | 6626 [6493, 6769] | 0.00 [0.00, 0.00] |
 | phoenix_no_relay_estimates | 0.41 [0.37, 0.45] | 0.41 [0.38, 0.44] | 0.36 [0.31, 0.41] | 6677 [6539, 6816] | 0.00 [0.00, 0.00] |
-| phoenix_fixed_copies | 0.94 [0.92, 0.95] | 0.88 [0.86, 0.90] | 0.85 [0.82, 0.88] | 5927 [5838, 6023] | 0.00 [0.00, 0.00] |
-| phoenix_no_fairness_credit | 0.97 [0.96, 0.98] | 0.90 [0.87, 0.92] | 0.71 [0.67, 0.76] | 6676 [6549, 6809] | 0.00 [0.00, 0.00] |
-| phoenix_shared_eviction | 0.98 [0.97, 0.99] | 0.92 [0.90, 0.93] | 0.71 [0.66, 0.76] | 6613 [6489, 6745] | 0.00 [0.00, 0.00] |
+| phoenix_fixed_copies | 0.95 [0.94, 0.97] | 0.90 [0.88, 0.92] | 0.87 [0.84, 0.89] | 5865 [5784, 5952] | 0.00 [0.00, 0.00] |
+| phoenix_no_fairness_credit | 0.97 [0.96, 0.98] | 0.90 [0.88, 0.92] | 0.73 [0.67, 0.77] | 6626 [6493, 6769] | 0.00 [0.00, 0.00] |
+| phoenix_shared_eviction | 0.98 [0.97, 0.99] | 0.92 [0.91, 0.94] | 0.74 [0.69, 0.79] | 6555 [6432, 6688] | 0.00 [0.00, 0.00] |
 | spray_wait | 0.85 [0.83, 0.88] | 0.86 [0.84, 0.87] | 0.85 [0.81, 0.88] | 8872 [8684, 9074] | 0.00 [0.00, 0.00] |
 | prophet | 0.90 [0.88, 0.92] | 0.90 [0.89, 0.91] | 0.90 [0.86, 0.93] | 9377 [9175, 9592] | 0.00 [0.00, 0.00] |
 | priority_spray_wait | 0.83 [0.80, 0.85] | 0.70 [0.67, 0.72] | 0.61 [0.56, 0.67] | 7784 [7507, 8083] | 0.00 [0.00, 0.00] |
@@ -99,11 +99,11 @@ least 5 times and not delivered on time.
 <!-- BEGIN GENERATED: results-relay_corridor -->
 | Policy | Urgent | Normal | Low | Bytes / delivery | Normal starved |
 |---|---|---|---|---|---|
-| phoenix | 0.53 [0.51, 0.56] | 0.28 [0.26, 0.31] | 0.25 [0.22, 0.29] | 10330 [9979, 10686] | 0.00 [0.00, 0.00] |
+| phoenix | 0.53 [0.51, 0.55] | 0.28 [0.26, 0.31] | 0.25 [0.22, 0.29] | 10327 [9960, 10704] | 0.00 [0.00, 0.00] |
 | phoenix_no_relay_estimates | 0.21 [0.19, 0.24] | 0.22 [0.20, 0.24] | 0.21 [0.18, 0.25] | 10857 [10324, 11391] | 0.00 [0.00, 0.00] |
-| phoenix_fixed_copies | 0.32 [0.29, 0.35] | 0.28 [0.26, 0.31] | 0.27 [0.24, 0.31] | 11210 [10755, 11704] | 0.00 [0.00, 0.00] |
-| phoenix_no_fairness_credit | 0.53 [0.51, 0.56] | 0.29 [0.26, 0.31] | 0.25 [0.22, 0.29] | 10318 [9969, 10672] | 0.00 [0.00, 0.00] |
-| phoenix_shared_eviction | 0.53 [0.51, 0.56] | 0.30 [0.28, 0.32] | 0.26 [0.23, 0.29] | 9897 [9649, 10158] | 0.00 [0.00, 0.01] |
+| phoenix_fixed_copies | 0.32 [0.29, 0.35] | 0.28 [0.26, 0.31] | 0.28 [0.24, 0.31] | 11179 [10698, 11704] | 0.00 [0.00, 0.00] |
+| phoenix_no_fairness_credit | 0.53 [0.51, 0.55] | 0.28 [0.26, 0.31] | 0.25 [0.22, 0.29] | 10315 [9952, 10690] | 0.00 [0.00, 0.01] |
+| phoenix_shared_eviction | 0.53 [0.51, 0.56] | 0.30 [0.28, 0.32] | 0.26 [0.22, 0.29] | 9892 [9630, 10164] | 0.01 [0.00, 0.01] |
 | spray_wait | 0.17 [0.14, 0.20] | 0.22 [0.20, 0.25] | 0.24 [0.20, 0.28] | 13896 [13008, 14971] | 0.02 [0.01, 0.03] |
 | prophet | 0.52 [0.46, 0.58] | 0.66 [0.62, 0.70] | 0.69 [0.65, 0.73] | 8673 [8458, 8911] | 0.03 [0.01, 0.04] |
 | priority_spray_wait | 0.37 [0.34, 0.41] | 0.22 [0.20, 0.24] | 0.21 [0.18, 0.25] | 11201 [10532, 11937] | 0.01 [0.00, 0.01] |
@@ -135,11 +135,11 @@ least 5 times and not delivered on time.
 <!-- BEGIN GENERATED: results-random_communities -->
 | Policy | Urgent | Normal | Low | Bytes / delivery | Normal starved |
 |---|---|---|---|---|---|
-| phoenix | 0.63 [0.60, 0.67] | 0.62 [0.60, 0.64] | 0.47 [0.42, 0.52] | 8048 [7858, 8233] | 0.00 [0.00, 0.00] |
+| phoenix | 0.63 [0.59, 0.66] | 0.62 [0.61, 0.64] | 0.47 [0.42, 0.51] | 8055 [7885, 8210] | 0.00 [0.00, 0.00] |
 | phoenix_no_relay_estimates | 0.32 [0.30, 0.35] | 0.44 [0.41, 0.46] | 0.46 [0.40, 0.52] | 6808 [6591, 7007] | 0.00 [0.00, 0.00] |
-| phoenix_fixed_copies | 0.50 [0.47, 0.54] | 0.60 [0.58, 0.62] | 0.56 [0.50, 0.61] | 7466 [7273, 7641] | 0.00 [0.00, 0.00] |
-| phoenix_no_fairness_credit | 0.63 [0.60, 0.67] | 0.62 [0.60, 0.64] | 0.47 [0.42, 0.52] | 8045 [7856, 8228] | 0.00 [0.00, 0.00] |
-| phoenix_shared_eviction | 0.63 [0.60, 0.67] | 0.64 [0.63, 0.66] | 0.50 [0.44, 0.54] | 7923 [7742, 8100] | 0.00 [0.00, 0.00] |
+| phoenix_fixed_copies | 0.51 [0.48, 0.53] | 0.60 [0.58, 0.62] | 0.56 [0.50, 0.61] | 7477 [7285, 7651] | 0.00 [0.00, 0.00] |
+| phoenix_no_fairness_credit | 0.63 [0.59, 0.66] | 0.62 [0.61, 0.64] | 0.47 [0.42, 0.51] | 8053 [7884, 8206] | 0.00 [0.00, 0.00] |
+| phoenix_shared_eviction | 0.63 [0.60, 0.66] | 0.65 [0.63, 0.67] | 0.49 [0.44, 0.54] | 7912 [7733, 8085] | 0.00 [0.00, 0.00] |
 | spray_wait | 0.60 [0.57, 0.63] | 0.69 [0.66, 0.72] | 0.72 [0.68, 0.76] | 9473 [9241, 9679] | 0.01 [0.00, 0.01] |
 | prophet | 0.65 [0.62, 0.68] | 0.73 [0.71, 0.76] | 0.75 [0.71, 0.79] | 11813 [11423, 12176] | 0.00 [0.00, 0.00] |
 | priority_spray_wait | 0.72 [0.69, 0.75] | 0.64 [0.61, 0.67] | 0.58 [0.53, 0.63] | 8722 [8484, 8956] | 0.02 [0.01, 0.03] |
@@ -153,11 +153,11 @@ least 5 times and not delivered on time.
 <!-- BEGIN GENERATED: results-hs2013_block1 -->
 | Policy | Urgent | Normal | Low | Bytes / delivery | Normal starved |
 |---|---|---|---|---|---|
-| phoenix | 0.01 [0.00, 0.01] | 0.03 [0.02, 0.03] | 0.02 [0.01, 0.03] | 23603401 [17892126, 30025721] | 0.00 [0.00, 0.00] |
+| phoenix | 0.01 [0.00, 0.01] | 0.03 [0.02, 0.03] | 0.02 [0.01, 0.03] | 23603396 [17892100, 30025716] | 0.00 [0.00, 0.00] |
 | phoenix_no_relay_estimates | 0.01 [0.00, 0.01] | 0.02 [0.01, 0.03] | 0.02 [0.01, 0.03] | 30436083 [22552302, 38523811] | 0.00 [0.00, 0.00] |
 | phoenix_fixed_copies | 0.01 [0.00, 0.01] | 0.02 [0.02, 0.03] | 0.02 [0.01, 0.03] | 25030816 [18514008, 31931190] | 0.00 [0.00, 0.00] |
-| phoenix_no_fairness_credit | 0.01 [0.00, 0.01] | 0.03 [0.02, 0.03] | 0.02 [0.01, 0.03] | 23603401 [17892126, 30025721] | 0.00 [0.00, 0.00] |
-| phoenix_shared_eviction | 0.01 [0.00, 0.01] | 0.03 [0.02, 0.03] | 0.02 [0.01, 0.03] | 23603401 [17892126, 30025721] | 0.00 [0.00, 0.00] |
+| phoenix_no_fairness_credit | 0.01 [0.00, 0.01] | 0.03 [0.02, 0.03] | 0.02 [0.01, 0.03] | 23603396 [17892100, 30025716] | 0.00 [0.00, 0.00] |
+| phoenix_shared_eviction | 0.01 [0.00, 0.01] | 0.03 [0.02, 0.03] | 0.02 [0.01, 0.03] | 23603396 [17892100, 30025716] | 0.00 [0.00, 0.00] |
 | spray_wait | 0.02 [0.01, 0.02] | 0.05 [0.04, 0.06] | 0.07 [0.04, 0.09] | 377744 [274235, 525363] | 0.00 [0.00, 0.01] |
 | prophet | 0.02 [0.01, 0.03] | 0.09 [0.07, 0.11] | 0.15 [0.11, 0.20] | 6309750 [5110368, 7879629] | 0.26 [0.23, 0.29] |
 | priority_spray_wait | 0.02 [0.02, 0.03] | 0.04 [0.03, 0.05] | 0.03 [0.02, 0.05] | 400260 [287382, 543774] | 0.00 [0.00, 0.00] |
@@ -173,13 +173,13 @@ least 5 times and not delivered on time.
 <!-- BEGIN GENERATED: paired-community_ferry -->
 | phoenix minus | Urgent on-time, mean [95% CI] (+/=/−) | Normal on-time, mean [95% CI] (+/=/−) |
 |---|---|---|
-| spray_wait | +0.12 [+0.09, +0.14] (19/1/0) | +0.04 [+0.02, +0.07] (14/4/2) |
-| prophet | +0.07 [+0.05, +0.09] (19/1/0) | -0.00 [-0.03, +0.01] (11/3/6) |
-| priority_spray_wait | +0.15 [+0.12, +0.17] (20/0/0) | +0.20 [+0.16, +0.24] (20/0/0) |
-| utility_drop | +0.01 [-0.00, +0.02] (9/8/3) | -0.01 [-0.03, +0.01] (6/5/9) |
-| direct | +0.60 [+0.57, +0.63] (20/0/0) | +0.50 [+0.46, +0.54] (20/0/0) |
-| epidemic | +0.16 [+0.14, +0.19] (20/0/0) | +0.08 [+0.05, +0.10] (18/1/1) |
-| priority_epidemic | +0.03 [+0.01, +0.05] (12/6/2) | +0.09 [+0.06, +0.12] (19/0/1) |
+| spray_wait | +0.12 [+0.09, +0.14] (19/1/0) | +0.05 [+0.02, +0.07] (15/3/2) |
+| prophet | +0.07 [+0.05, +0.09] (19/1/0) | +0.00 [-0.02, +0.02] (11/3/6) |
+| priority_spray_wait | +0.15 [+0.12, +0.17] (20/0/0) | +0.21 [+0.17, +0.24] (20/0/0) |
+| utility_drop | +0.01 [-0.00, +0.02] (9/8/3) | -0.00 [-0.03, +0.02] (8/5/7) |
+| direct | +0.60 [+0.57, +0.63] (20/0/0) | +0.51 [+0.47, +0.54] (20/0/0) |
+| epidemic | +0.16 [+0.14, +0.19] (20/0/0) | +0.08 [+0.06, +0.10] (18/1/1) |
+| priority_epidemic | +0.03 [+0.01, +0.05] (12/6/2) | +0.09 [+0.07, +0.12] (19/0/1) |
 <!-- END GENERATED: paired-community_ferry -->
 
 #### hub_bottleneck
@@ -199,13 +199,13 @@ least 5 times and not delivered on time.
 <!-- BEGIN GENERATED: paired-relay_corridor -->
 | phoenix minus | Urgent on-time, mean [95% CI] (+/=/−) | Normal on-time, mean [95% CI] (+/=/−) |
 |---|---|---|
-| spray_wait | +0.36 [+0.32, +0.40] (20/0/0) | +0.06 [+0.05, +0.08] (19/1/0) |
+| spray_wait | +0.36 [+0.32, +0.39] (20/0/0) | +0.06 [+0.04, +0.07] (19/1/0) |
 | prophet | +0.01 [-0.05, +0.07] (10/1/9) | -0.38 [-0.41, -0.34] (0/0/20) |
-| priority_spray_wait | +0.16 [+0.13, +0.20] (19/0/1) | +0.07 [+0.05, +0.08] (19/0/1) |
+| priority_spray_wait | +0.16 [+0.13, +0.20] (19/0/1) | +0.06 [+0.05, +0.08] (19/0/1) |
 | utility_drop | -0.24 [-0.27, -0.21] (0/0/20) | -0.24 [-0.28, -0.20] (0/0/20) |
 | direct | +0.34 [+0.32, +0.37] (20/0/0) | +0.07 [+0.05, +0.09] (18/2/0) |
-| epidemic | +0.08 [+0.03, +0.14] (14/2/4) | -0.26 [-0.31, -0.22] (0/0/20) |
-| priority_epidemic | -0.26 [-0.28, -0.23] (0/0/20) | -0.21 [-0.24, -0.17] (0/0/20) |
+| epidemic | +0.08 [+0.03, +0.13] (14/2/4) | -0.26 [-0.31, -0.22] (0/0/20) |
+| priority_epidemic | -0.26 [-0.29, -0.23] (0/0/20) | -0.21 [-0.24, -0.17] (0/0/20) |
 <!-- END GENERATED: paired-relay_corridor -->
 
 #### changing_contacts
@@ -225,13 +225,13 @@ least 5 times and not delivered on time.
 <!-- BEGIN GENERATED: paired-random_communities -->
 | phoenix minus | Urgent on-time, mean [95% CI] (+/=/−) | Normal on-time, mean [95% CI] (+/=/−) |
 |---|---|---|
-| spray_wait | +0.03 [+0.00, +0.06] (11/3/6) | -0.07 [-0.10, -0.04] (2/2/16) |
-| prophet | -0.02 [-0.06, +0.02] (9/2/9) | -0.11 [-0.14, -0.09] (0/1/19) |
-| priority_spray_wait | -0.09 [-0.11, -0.06] (1/1/18) | -0.02 [-0.04, +0.01] (6/1/13) |
-| utility_drop | -0.24 [-0.28, -0.21] (0/0/20) | -0.17 [-0.20, -0.14] (0/0/20) |
-| direct | +0.33 [+0.30, +0.36] (20/0/0) | +0.18 [+0.16, +0.21] (20/0/0) |
-| epidemic | +0.04 [+0.02, +0.07] (13/2/5) | -0.01 [-0.04, +0.03] (7/3/10) |
-| priority_epidemic | -0.22 [-0.25, -0.19] (0/0/20) | +0.05 [+0.03, +0.07] (15/3/2) |
+| spray_wait | +0.03 [-0.01, +0.06] (11/2/7) | -0.07 [-0.09, -0.04] (2/1/17) |
+| prophet | -0.02 [-0.06, +0.01] (9/1/10) | -0.11 [-0.14, -0.09] (0/1/19) |
+| priority_spray_wait | -0.09 [-0.12, -0.07] (1/1/18) | -0.02 [-0.04, +0.01] (5/1/14) |
+| utility_drop | -0.25 [-0.28, -0.22] (0/0/20) | -0.17 [-0.20, -0.14] (0/0/20) |
+| direct | +0.32 [+0.29, +0.35] (20/0/0) | +0.18 [+0.16, +0.21] (20/0/0) |
+| epidemic | +0.04 [+0.01, +0.07] (11/4/5) | -0.00 [-0.04, +0.03] (7/2/11) |
+| priority_epidemic | -0.22 [-0.26, -0.19] (0/0/20) | +0.05 [+0.03, +0.08] (16/1/3) |
 <!-- END GENERATED: paired-random_communities -->
 
 #### hs2013_block1 (measured trace)
@@ -255,10 +255,10 @@ A positive difference means the removed component helped that class.
 <!-- BEGIN GENERATED: ablations-community_ferry -->
 | phoenix minus | Urgent on-time, mean [95% CI] (+/=/−) | Normal on-time, mean [95% CI] (+/=/−) |
 |---|---|---|
-| phoenix_no_relay_estimates | +0.56 [+0.53, +0.60] (20/0/0) | +0.49 [+0.45, +0.52] (20/0/0) |
-| phoenix_fixed_copies | +0.04 [+0.02, +0.05] (16/2/2) | +0.01 [-0.00, +0.03] (13/2/5) |
+| phoenix_no_relay_estimates | +0.56 [+0.53, +0.60] (20/0/0) | +0.49 [+0.46, +0.52] (20/0/0) |
+| phoenix_fixed_copies | +0.02 [+0.00, +0.04] (10/7/3) | +0.00 [-0.01, +0.02] (9/4/7) |
 | phoenix_no_fairness_credit | +0.00 [+0.00, +0.00] (0/20/0) | +0.00 [+0.00, +0.00] (0/20/0) |
-| phoenix_shared_eviction | -0.01 [-0.02, -0.00] (0/14/6) | -0.02 [-0.04, -0.01] (3/5/12) |
+| phoenix_shared_eviction | -0.01 [-0.02, -0.00] (0/14/6) | -0.02 [-0.03, -0.01] (3/5/12) |
 <!-- END GENERATED: ablations-community_ferry -->
 
 #### hub_bottleneck
@@ -275,8 +275,8 @@ A positive difference means the removed component helped that class.
 <!-- BEGIN GENERATED: ablations-relay_corridor -->
 | phoenix minus | Urgent on-time, mean [95% CI] (+/=/−) | Normal on-time, mean [95% CI] (+/=/−) |
 |---|---|---|
-| phoenix_no_relay_estimates | +0.32 [+0.30, +0.34] (20/0/0) | +0.07 [+0.05, +0.08] (18/2/0) |
-| phoenix_fixed_copies | +0.21 [+0.19, +0.24] (20/0/0) | +0.00 [-0.00, +0.01] (9/4/7) |
+| phoenix_no_relay_estimates | +0.32 [+0.29, +0.34] (20/0/0) | +0.06 [+0.05, +0.08] (18/2/0) |
+| phoenix_fixed_copies | +0.21 [+0.19, +0.23] (20/0/0) | -0.00 [-0.01, +0.01] (7/5/8) |
 | phoenix_no_fairness_credit | +0.00 [+0.00, +0.00] (0/20/0) | -0.00 [-0.00, +0.00] (0/19/1) |
 | phoenix_shared_eviction | -0.00 [-0.01, +0.00] (1/16/3) | -0.02 [-0.02, -0.01] (1/4/15) |
 <!-- END GENERATED: ablations-relay_corridor -->
@@ -295,10 +295,10 @@ A positive difference means the removed component helped that class.
 <!-- BEGIN GENERATED: ablations-random_communities -->
 | phoenix minus | Urgent on-time, mean [95% CI] (+/=/−) | Normal on-time, mean [95% CI] (+/=/−) |
 |---|---|---|
-| phoenix_no_relay_estimates | +0.31 [+0.28, +0.34] (20/0/0) | +0.19 [+0.16, +0.21] (20/0/0) |
-| phoenix_fixed_copies | +0.13 [+0.11, +0.15] (19/1/0) | +0.02 [+0.01, +0.04] (12/2/6) |
+| phoenix_no_relay_estimates | +0.30 [+0.27, +0.33] (20/0/0) | +0.19 [+0.17, +0.21] (20/0/0) |
+| phoenix_fixed_copies | +0.12 [+0.10, +0.14] (19/1/0) | +0.02 [+0.01, +0.04] (12/5/3) |
 | phoenix_no_fairness_credit | +0.00 [+0.00, +0.00] (0/20/0) | -0.00 [-0.00, +0.00] (0/19/1) |
-| phoenix_shared_eviction | -0.00 [-0.01, +0.01] (2/16/2) | -0.02 [-0.03, -0.01] (2/2/16) |
+| phoenix_shared_eviction | -0.00 [-0.01, +0.00] (1/17/2) | -0.02 [-0.04, -0.01] (2/2/16) |
 <!-- END GENERATED: ablations-random_communities -->
 
 #### hs2013_block1 (measured trace)
@@ -338,11 +338,11 @@ else at the reference setting.
 <!-- BEGIN GENERATED: sweep-buffer_bytes-random_communities -->
 | Policy (urgent / normal on-time) | buffer_bytes=unlimited | buffer_bytes=16000 | buffer_bytes=8000 | buffer_bytes=4000 | buffer_bytes=2000 |
 |---|---|---|---|---|---|
-| phoenix | 0.65 / 0.70 | 0.65 / 0.69 | 0.63 / 0.62 | 0.54 / 0.57 | 0.48 / 0.34 |
+| phoenix | 0.65 / 0.69 | 0.66 / 0.68 | 0.63 / 0.62 | 0.54 / 0.56 | 0.47 / 0.34 |
 | phoenix_no_relay_estimates | 0.33 / 0.47 | 0.33 / 0.47 | 0.32 / 0.44 | 0.26 / 0.36 | 0.25 / 0.28 |
-| phoenix_fixed_copies | 0.54 / 0.69 | 0.54 / 0.68 | 0.50 / 0.60 | 0.41 / 0.52 | 0.38 / 0.34 |
-| phoenix_no_fairness_credit | 0.65 / 0.70 | 0.65 / 0.69 | 0.63 / 0.62 | 0.54 / 0.57 | 0.48 / 0.34 |
-| phoenix_shared_eviction | 0.65 / 0.70 | 0.65 / 0.69 | 0.63 / 0.64 | 0.54 / 0.57 | 0.48 / 0.37 |
+| phoenix_fixed_copies | 0.54 / 0.69 | 0.54 / 0.68 | 0.51 / 0.60 | 0.41 / 0.52 | 0.38 / 0.34 |
+| phoenix_no_fairness_credit | 0.65 / 0.69 | 0.66 / 0.68 | 0.63 / 0.62 | 0.54 / 0.56 | 0.47 / 0.34 |
+| phoenix_shared_eviction | 0.65 / 0.69 | 0.66 / 0.69 | 0.63 / 0.65 | 0.54 / 0.57 | 0.48 / 0.37 |
 | spray_wait | 0.88 / 0.98 | 0.76 / 0.86 | 0.60 / 0.69 | 0.46 / 0.56 | 0.30 / 0.36 |
 | prophet | 0.91 / 1.00 | 0.78 / 0.89 | 0.65 / 0.73 | 0.50 / 0.60 | 0.30 / 0.40 |
 | priority_spray_wait | 0.98 / 0.85 | 0.89 / 0.78 | 0.72 / 0.64 | 0.56 / 0.52 | 0.37 / 0.35 |
@@ -418,7 +418,7 @@ zero; seed counts are Phoenix better / tied / worse out of 20.
   normal traffic".
 - **`community_ferry`.** Phoenix ties the best urgent result (0.97; utility drop +0.01, interval
   crosses zero) and ties on normal traffic, at about half of utility drop's bytes per delivery
-  (6.7 kB vs 13.8 kB).
+  (6.6 kB vs 13.8 kB).
 
 ### 6.2 Where it is not supported
 
@@ -430,7 +430,7 @@ zero; seed counts are Phoenix better / tied / worse out of 20.
   **not supported** here. PRoPHET matches Phoenix on urgent traffic (−0.03, interval crosses
   zero) and is clearly better on normal traffic (−0.24, 20/20). Priority-Epidemic is better on
   urgent traffic (−0.07).
-- **`random_communities` (stochastic contacts).** Utility drop dominates Phoenix (−0.24 urgent,
+- **`random_communities` (stochastic contacts).** Utility drop dominates Phoenix (−0.25 urgent,
   −0.17 normal, 20/20). Priority-Epidemic (−0.22) and Priority-Spray (−0.09) deliver more urgent
   traffic. The buffer sweep (§5.4) shows why: with storage to spare, every replicating policy
   reaches 0.88–0.98 urgent delivery, but Phoenix stays near 0.65 because its copy budget is
@@ -454,11 +454,12 @@ zero; seed counts are Phoenix better / tied / worse out of 20.
 
 ### 6.3 What the ablations say
 
-- **Relay estimates** are the component that matters. Removing them costs +0.31 to +0.85 urgent
+- **Relay estimates** are the component that matters. Removing them costs +0.30 to +0.85 urgent
   on-time on every synthetic family. Without them Phoenix delivers nothing in `hub_bottleneck` and
   `changing_contacts`, matching Direct.
-- **Adaptive source copies** help urgent traffic by +0.04 to +0.21 in four of five synthetic
-  families, and have no effect in the hub.
+- **Adaptive source copies** help urgent traffic by +0.12 to +0.21 in three synthetic families
+  (relay_corridor, changing_contacts, random_communities). In community_ferry the gain is only
+  +0.02 (interval [+0.00, +0.04]), and in the hub there is no effect.
 - **The fairness credit has almost no effect at the tuned weight (0.05).** Phoenix and
   Phoenix-without-credit are identical on at least 19 of 20 seeds everywhere except the hub (no
   difference of 0.01 or more). In the hub the credit trades −0.03 urgent for +0.02 normal and lowers
@@ -496,13 +497,14 @@ families, but it starves normal traffic heavily in the hub (0.75). The obvious n
 
 ### 6.6 Provenance note
 
-Every run in this report used revision `f199a0b`: the code after PR #23 (the Phoenix relay
-comparison and self-estimate fix) with the re-run tuning in `configs/frozen-policies.json`. The
-six synthetic scenarios are recorded clean. The measured-trace run, both sweeps and the post-hoc
-trace diagnostics are recorded dirty (`True`) only because untracked documentation files (slide
-notes and an explainer draft) were in the checkout while they ran; no source or configuration file
-differed from `f199a0b`. Results before PR #23 came from `3cb7d87` and are superseded; the fix
-changed per-class on-time ratios by at most 0.04 (community_ferry low priority, 0.67 → 0.71).
+Every run in this report used revision `b8c315d`: the code after PR #23 (the Phoenix relay
+comparison and self-estimate fix) and the peer-snapshot aging fix (`docs/phoenix-method.md`,
+second revision note), with the re-run tuning in `configs/frozen-policies.json`. Every run is
+recorded dirty (`True`) only because an untracked slide-notes file was in the checkout; no source
+or configuration file differed from `b8c315d`. Earlier results are superseded: `3cb7d87` (before
+PR #23) and `f199a0b` (before the aging fix). PR #23 changed Phoenix's per-class on-time ratios by
+at most 0.04 (community_ferry low priority, 0.67 → 0.71); the aging fix by at most 0.02
+(community_ferry low priority, 0.71 → 0.73), and not at all in the hub.
 
 ## 7. Limitations
 
