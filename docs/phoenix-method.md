@@ -20,13 +20,13 @@ Phoenix maintains a PRoPHET-style local encounter estimate `P(a,b)`:
   `P(a,c) <- P(a,c) + (1 - P(a,c)) * P(a,b) * P(b,c) * beta * F`,
   where `F = exp(-advertisement_age / stale_advertisement_tau)`.
 
-Evidence is accumulated separately: a direct contact adds 1.0 for the peer, and a transitive
-update adds `0.5 * F` for each destination whose estimate it raised. Local confidence is
+A node never keeps or advertises an estimate for itself: a peer's advertised `P(b,a)` is skipped
+in the transitive update.
 
-`C(a,c) = (1 - exp(-evidence(a,c) / confidence_scale)) * exp(-evidence_age / freshness_tau)`.
-
-The local route score is `P(a,c) * C(a,c)`. A peer's route score is its advertised
-`P(b,c)` multiplied by the freshness factor `F`. A relay is eligible only when its score is above
+The local route score is the aged `P(a,c)`; a peer's route score is its advertised (equally aged)
+`P(b,c)` multiplied by `F`. Both sides are therefore on the same scale. Only the peer side carries
+the staleness factor, because only the peer's value is a snapshot that can be out of date.
+A relay is eligible only when its score is above
 the configured minimum and exceeds the local score by `relay_margin`. Direct destination delivery
 is always eligible. At cold start, no unknown relay is trusted; a fresh positive advertisement is
 required. Stale or absent timestamps receive no relay credit.
@@ -98,9 +98,10 @@ measured against matched buffer treatments; it is not assumed to improve every w
 Defaults are declared in `PhoenixConfig` in `src/phoenix/routing/phoenix.py`. Four explicit
 ablations are available: `use_relay_estimates=False` (direct delivery only),
 `use_adaptive_source_copies=False` (fixed `base_source_tokens`),
-`use_fairness_credit=False`, and `use_joint_eviction=False` (matched strictly-lower-priority
+`use_fairness_credit=False`, and `use_joint_eviction=False` (calls the engine's shared
+`evict_lower_priority` rule, strictly-lower-priority
 eviction). They are initial research settings, not empirically optimized values. The policy is a
-local heuristic with confidence/freshness discounts; it is not an optimal policy, a calibrated
+local heuristic with aging and advertisement-freshness discounts; it is not an optimal policy, a calibrated
 deadline predictor, or an RFC 6693 implementation. Performance claims require Person 3's paired
 experiments, ablations, and uncertainty analysis.
 
@@ -128,3 +129,20 @@ variant's full `PhoenixConfig` under `policy_configuration`. Phoenix has its own
 comparison uses `phoenix_shared_eviction` or a baseline with `--buffer-policy evict_lower_priority`.
 Phoenix also applies its eviction rule when its own source buffer is full, so it can evict an
 older lower-utility copy to admit a newly created urgent message.
+
+## Revision note (26 November 2026)
+
+Two defects found in the integration review were fixed:
+
+1. The local score was multiplied by an evidence-based confidence term
+   (`confidence_scale`, `freshness_tau`), while the peer's score was not. A node could therefore
+   rate itself below a weaker peer (own P 0.735 → 0.288, against a peer at 0.392) and forward to
+   it. The confidence term and its two parameters were removed, so both sides now compare aged
+   estimates.
+2. Nodes stored and advertised an estimate for themselves (every node in `community_ferry`),
+   which cost control bytes at every contact.
+
+Effect on default Phoenix, 20 paired seeds, 8 KB buffers: urgent and normal on-time ratios
+change by at most 0.01. Low priority in `community_ferry` rises from 0.67 to 0.71. Control bytes
+per delivery fall 3–8% (for example, `partitioned` 1,839 → 1,697). Earlier Phoenix numbers
+were produced with the defective version.

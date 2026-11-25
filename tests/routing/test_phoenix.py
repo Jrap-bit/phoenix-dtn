@@ -99,8 +99,6 @@ def test_phoenix_rejects_stale_peer_advertisement():
 def test_phoenix_does_not_forward_when_local_estimate_is_better():
     policy = PhoenixRouting()
     policy.predictability["C"] = 0.95
-    policy._evidence["C"] = 8.0
-    policy._last_evidence_at["C"] = 100.0
     peer = informed_peer(destination_probability=0.5, advertised_at=100)
 
     assert policy.select_transfers(local(message()), peer, capacity=1, now=100) == []
@@ -331,3 +329,41 @@ def test_phoenix_ablation_uses_matched_lower_priority_eviction():
     )
 
     assert policy.choose_evictions(local(*existing), incoming, 150, 100) == ("low", "normal")
+
+
+def test_phoenix_keeps_a_copy_its_own_direct_history_rates_higher_than_the_peer():
+    # Regression: the local estimate was discounted by a confidence factor while the peer's was
+    # not, so after one direct encounter (P=0.75) A forwarded to a weaker peer (P=0.39).
+    policy = PhoenixRouting()
+    policy.on_contact_up(LocalState("A", ()), PeerSummary("C", advertised_at=0.0), 0.0)
+    weaker = informed_peer(destination_probability=0.39, advertised_at=1.0)
+    assert policy.select_transfers(local(message()), weaker, capacity=1, now=1.0) == []
+    stronger = informed_peer(destination_probability=0.95, advertised_at=1.0)
+    assert policy.select_transfers(local(message()), stronger, capacity=1, now=1.0)
+
+
+def test_phoenix_never_estimates_or_advertises_itself():
+    policy = PhoenixRouting()
+    policy.on_contact_up(LocalState("A", ()), PeerSummary("B", advertised_at=0.0), 0.0)
+    # B advertises an estimate for A (and for C); A must keep C but never itself.
+    peer = PeerSummary("B", predictability={"A": 0.9, "C": 0.8}, advertised_at=1.0)
+    policy.on_contact_up(LocalState("A", ()), peer, 1.0)
+    assert "A" not in policy.predictability
+    assert "A" not in policy.advertised_estimates(2.0)
+    assert policy.get_predictability("C") > 0
+
+
+def test_phoenix_matched_eviction_ablation_is_the_engines_shared_rule():
+    from phoenix.simulator.buffers import evict_lower_priority
+
+    held = local(
+        message("low", priority=0, payload_size=300),
+        message("normal", priority=1, payload_size=200),
+        message("urgent", priority=2, payload_size=500),
+    )
+    incoming = message("in", priority=2, payload_size=600)
+    ablation = PhoenixRouting(PhoenixConfig(use_joint_eviction=False))
+    for needed in (1, 300, 500, 600):
+        assert ablation.choose_evictions(held, incoming, needed, 0.0) == evict_lower_priority(
+            held, incoming, needed, 0.0
+        )

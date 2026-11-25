@@ -17,8 +17,6 @@ class PhoenixConfig:
     beta: float = 0.25
     gamma: float = 0.98
     aging_interval: float = 1.0
-    freshness_tau: float = 300.0
-    confidence_scale: float = 2.0
     stale_advertisement_tau: float = 120.0
     relay_margin: float = 0.01
     minimum_peer_score: float = 0.02
@@ -54,8 +52,6 @@ class PhoenixConfig:
             raise ValueError("minimum_peer_score must be in [0, 1].")
         for name in (
             "aging_interval",
-            "freshness_tau",
-            "confidence_scale",
             "stale_advertisement_tau",
             "urgency_horizon",
             "byte_cost_reference",
@@ -91,7 +87,7 @@ class _Candidate:
 
 @dataclass
 class PhoenixRouting(RoutingPolicy):
-    """Phoenix: confidence-aware forwarding with bounded replication and fair scheduling.
+    """Phoenix: freshness-aware forwarding with bounded replication and fair scheduling.
 
     The policy reads only the local message view and the connected peer's last advertisement.
     Selection is side-effect free; copy tokens and service credits are committed only by the
@@ -100,8 +96,8 @@ class PhoenixRouting(RoutingPolicy):
 
     config: PhoenixConfig = field(default_factory=PhoenixConfig)
     predictability: dict[str, float] = field(default_factory=dict)
-    _evidence: dict[str, float] = field(default_factory=dict)
-    _last_evidence_at: dict[str, float] = field(default_factory=dict)
+    # Learned from the first LocalState; a node never keeps or advertises an estimate for itself.
+    _node_id: str | None = None
     _last_aged_at: float | None = None
     _last_contact_at: dict[str, float] = field(default_factory=dict)
     _mean_intercontact: float | None = None
@@ -112,8 +108,7 @@ class PhoenixRouting(RoutingPolicy):
     def reset(self) -> None:
         """Clear all per-node policy history between independent simulation runs."""
         self.predictability.clear()
-        self._evidence.clear()
-        self._last_evidence_at.clear()
+        self._node_id = None
         self._last_aged_at = None
         self._last_contact_at.clear()
         self._mean_intercontact = None
@@ -148,22 +143,6 @@ class PhoenixRouting(RoutingPolicy):
             self.predictability[node_id] *= factor
         self._last_aged_at += intervals * self.config.aging_interval
 
-    def _confidence(self, node_id: str, now: float) -> float:
-        evidence = self._evidence.get(node_id, 0.0)
-        last_seen = self._last_evidence_at.get(node_id)
-        if evidence <= 0.0 or last_seen is None:
-            return 0.0
-        age = max(0.0, now - last_seen)
-        support = 1.0 - exp(-evidence / self.config.confidence_scale)
-        freshness = exp(-age / self.config.freshness_tau)
-        return support * freshness
-
-    def _record_evidence(self, node_id: str, amount: float, now: float) -> None:
-        if amount <= 0.0:
-            return
-        self._evidence[node_id] = self._evidence.get(node_id, 0.0) + amount
-        self._last_evidence_at[node_id] = now
-
     def _effective_predictability(self, node_id: str, now: float) -> float:
         probability = self.get_predictability(node_id)
         if self._last_aged_at is None:
@@ -175,7 +154,6 @@ class PhoenixRouting(RoutingPolicy):
     def _direct_update(self, peer_id: str, now: float) -> None:
         old = self.get_predictability(peer_id)
         self.predictability[peer_id] = min(1.0, old + (1.0 - old) * self.config.p_init)
-        self._record_evidence(peer_id, 1.0, now)
 
     def _advertisement_freshness(self, peer: PeerSummary, now: float) -> float:
         if peer.advertised_at is None:
@@ -189,7 +167,10 @@ class PhoenixRouting(RoutingPolicy):
         if freshness <= 0.0 or peer_to_me <= 0.0:
             return
         for destination, advertised_probability in (peer.predictability or {}).items():
-            if destination == peer.peer_id or not 0.0 <= advertised_probability <= 1.0:
+            if (
+                destination in (peer.peer_id, self._node_id)
+                or not 0.0 <= advertised_probability <= 1.0
+            ):
                 continue
             current = self.get_predictability(destination)
             increment = (
@@ -198,10 +179,11 @@ class PhoenixRouting(RoutingPolicy):
             if increment <= 0.0:
                 continue
             self.predictability[destination] = min(1.0, current + increment)
-            self._record_evidence(destination, freshness * 0.5, now)
 
     def _local_route_score(self, destination: str, now: float) -> float:
-        return self._effective_predictability(destination, now) * self._confidence(destination, now)
+        # Same scale as the peer's advertised (aged) estimate, so neither side is discounted
+        # alone; only the peer side carries snapshot staleness (see _peer_route_score).
+        return self._effective_predictability(destination, now)
 
     def _peer_route_score(self, peer: PeerSummary, destination: str, now: float) -> float:
         if peer.predictability is None:
@@ -295,6 +277,7 @@ class PhoenixRouting(RoutingPolicy):
         peer_summary: PeerSummary,
         now: float,
     ) -> None:
+        self._node_id = local_state.node_id
         self._age(now)
         previous = self._last_contact_at.get(peer_summary.peer_id)
         if previous is not None and now > previous:
@@ -401,24 +384,12 @@ class PhoenixRouting(RoutingPolicy):
         """Return a complete, deterministic victim plan; the simulator performs the eviction."""
         if bytes_needed <= 0 or incoming.is_expired(now):
             return ()
-        incoming_utility = self._admission_utility(incoming, now)
         if not self.config.use_joint_eviction:
-            lower_priority = sorted(
-                (
-                    message
-                    for message in local_state.messages
-                    if message.priority < incoming.priority
-                ),
-                key=lambda message: (message.priority, message.expires_at, message.message_id),
-            )
-            selected: list[str] = []
-            freed = 0
-            for victim in lower_priority:
-                selected.append(victim.message_id)
-                freed += victim.payload_size
-                if freed >= bytes_needed:
-                    return tuple(selected)
-            return ()
+            # Matched ablation: literally the engine's shared rule, not a re-implementation.
+            from phoenix.simulator.buffers import evict_lower_priority
+
+            return evict_lower_priority(local_state, incoming, bytes_needed, now)
+        incoming_utility = self._admission_utility(incoming, now)
         victims = sorted(
             (
                 message
