@@ -145,10 +145,7 @@ def test_phoenix_initial_source_budget_is_priority_aware_and_bounded():
 def test_phoenix_reduces_new_copy_budget_under_observed_backlog():
     policy = PhoenixRouting()
     baseline = policy.initial_copy_tokens(message(priority=2), now=0)
-    backlog = tuple(
-        message(message_id=f"queued-{index}", payload_size=4_096)
-        for index in range(4)
-    )
+    backlog = tuple(message(message_id=f"queued-{index}", payload_size=4_096) for index in range(4))
     policy.on_contact_up(local(*backlog), PeerSummary(peer_id="B"), now=0)
 
     assert policy.initial_copy_tokens(message(priority=2), now=0) == baseline - 2
@@ -159,9 +156,7 @@ def test_phoenix_relay_splits_tokens_without_minting_copies():
     incoming = message(copy_tokens=3)
     policy.on_contact_up(local(), informed_peer(), now=100)
 
-    transfer = policy.select_transfers(
-        local(incoming), informed_peer(), capacity=1, now=100
-    )[0]
+    transfer = policy.select_transfers(local(incoming), informed_peer(), capacity=1, now=100)[0]
 
     assert transfer.copy_tokens_before == 3
     assert transfer.copy_tokens_after == 2
@@ -221,9 +216,7 @@ def test_phoenix_normal_service_credit_accumulates_when_urgent_is_eligible():
         policy.on_contact_up(state, peer, now=float(now))
 
     assert policy._normal_credit["normal"] == policy.config.normal_credit_cap
-    selected = policy.select_transfers(
-        state, informed_peer(advertised_at=5), capacity=1, now=5
-    )
+    selected = policy.select_transfers(state, informed_peer(advertised_at=5), capacity=1, now=5)
     assert selected[0].message_id == "normal"
 
 
@@ -292,9 +285,10 @@ def test_phoenix_zero_token_copy_cannot_mint_a_new_token():
     policy = PhoenixRouting()
     exhausted = message(destination="B", copy_tokens=0)
 
-    assert policy.select_transfers(
-        local(exhausted), PeerSummary(peer_id="B"), capacity=1, now=100
-    ) == []
+    assert (
+        policy.select_transfers(local(exhausted), PeerSummary(peer_id="B"), capacity=1, now=100)
+        == []
+    )
 
 
 def test_phoenix_ablation_can_disable_relay_estimates():
@@ -309,9 +303,7 @@ def test_phoenix_ablation_can_disable_relay_estimates():
 
 
 def test_phoenix_ablation_uses_fixed_source_copy_budget():
-    policy = PhoenixRouting(
-        PhoenixConfig(use_adaptive_source_copies=False, base_source_tokens=3)
-    )
+    policy = PhoenixRouting(PhoenixConfig(use_adaptive_source_copies=False, base_source_tokens=3))
     policy.on_contact_up(local(), PeerSummary(peer_id="B"), now=0)
     policy.on_contact_up(local(), PeerSummary(peer_id="B"), now=10)
 
