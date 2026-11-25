@@ -2,33 +2,13 @@
 
 import heapq
 
-import pytest
-
+from phoenix.simulator.contacts import load_contact_trace
 from phoenix.simulator.control import ControlModel
 from phoenix.simulator.runner import (
-    ActiveContact,
     SimulationEvent,
     SimulationRunner,
 )
 from phoenix.simulator.workload import WorkloadItem
-
-
-def test_negative_transfer_leaves_capacity_unchanged() -> None:
-    contact = ActiveContact(
-        node_a="node-A",
-        node_b="node-B",
-        start_time=0.0,
-        bandwidth_bps=800,
-    )
-
-    assert contact.consume_bytes(40, 1.0) is True
-    assert contact.remaining_bytes(1.0) == 60
-
-    with pytest.raises(ValueError, match="negative"):
-        contact.consume_bytes(-10, 1.0)
-
-    assert contact.bytes_transferred == 40
-    assert contact.remaining_bytes(1.0) == 60
 
 
 def test_equal_time_and_priority_preserve_creation_order() -> None:
@@ -64,7 +44,7 @@ def test_capacity_uses_each_messages_actual_size(tmp_path) -> None:
     )
     # Payload sizing only: the control exchange would otherwise use part of this exact budget.
     runner = SimulationRunner(policy_name="epidemic", control_model=ControlModel.free())
-    runner.schedule_contact_events(trace)
+    runner.schedule_contacts(load_contact_trace(trace))
     runner.schedule_workload(
         [
             WorkloadItem("large", "node-A", "node-B", 0, 60, 250, 1, 1),
@@ -89,7 +69,7 @@ def test_delivery_receipt_reaches_only_nodes_that_learn_it(tmp_path) -> None:
         encoding="utf-8",
     )
     runner = SimulationRunner(policy_name="epidemic")
-    runner.schedule_contact_events(trace)
+    runner.schedule_contacts(load_contact_trace(trace))
     runner.schedule_workload([WorkloadItem("m1", "node-A", "node-C", 0, 60, 100, 1, 1)])
 
     runner.run()
@@ -118,7 +98,7 @@ def test_prophet_uses_advertised_peer_predictability(tmp_path) -> None:
         encoding="utf-8",
     )
     runner = SimulationRunner(policy_name="prophet")
-    runner.schedule_contact_events(trace)
+    runner.schedule_contacts(load_contact_trace(trace))
     runner.schedule_workload([WorkloadItem("m1", "node-A", "node-C", 2, 60, 100, 1, 1)])
 
     runner.run()

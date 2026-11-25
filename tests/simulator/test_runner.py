@@ -1,35 +1,15 @@
 """Unit tests for SimulationRunner and ActiveContact capacity accounting."""
 
-from phoenix.simulator.runner import ActiveContact, SimulationRunner
+from phoenix.simulator.contacts import load_contact_trace
+from phoenix.simulator.runner import SimulationRunner
 from phoenix.simulator.workload import WorkloadItem
-
-
-def test_active_contact_capacity() -> None:
-    contact = ActiveContact(
-        node_a="node-A",
-        node_b="node-B",
-        start_time=0.0,
-        bandwidth_bps=1_000_000,  # 1 Mbps = 125,000 bytes/sec
-    )
-    # At t = 10.0 seconds, max transfer bytes = 1,250,000 bytes
-    assert contact.max_transfer_bytes(10.0) == 1_250_000
-    assert contact.remaining_bytes(10.0) == 1_250_000
-
-    # Consume 500,000 bytes
-    assert contact.consume_bytes(500_000, 10.0) is True
-    assert contact.bytes_transferred == 500_000
-    assert contact.remaining_bytes(10.0) == 750_000
-
-    # Over-consuming fails
-    assert contact.consume_bytes(1_000_000, 10.0) is False
-    assert contact.bytes_transferred == 500_000
 
 
 def test_runner_replay_and_capacity(tmp_path) -> None:
     runner = SimulationRunner()
 
     # Schedule trace events
-    runner.schedule_contact_events("scenarios/three_node_chain.csv")
+    runner.schedule_contacts(load_contact_trace("scenarios/three_node_chain.csv"))
 
     # Schedule a workload item
     workload = [
@@ -54,7 +34,7 @@ def test_runner_replay_and_capacity(tmp_path) -> None:
 
 def test_runner_reset() -> None:
     runner = SimulationRunner()
-    runner.schedule_contact_events("scenarios/three_node_chain.csv")
+    runner.schedule_contacts(load_contact_trace("scenarios/three_node_chain.csv"))
     runner.run()
 
     assert len(runner.event_log) > 0

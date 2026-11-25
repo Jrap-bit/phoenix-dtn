@@ -1,8 +1,6 @@
 """Experiment metrics collection and performance analysis."""
 
-import csv
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
 
 
@@ -13,7 +11,6 @@ class MetricsCollector:
     messages_created: int = 0
     messages_delivered: int = 0
     messages_expired: int = 0
-    messages_dropped: int = 0
 
     total_transmissions: int = 0
     duplicate_transmissions: int = 0
@@ -107,9 +104,6 @@ class MetricsCollector:
     def record_expired(self, message_id: str) -> None:
         self.messages_expired += 1
 
-    def record_dropped(self, message_id: str) -> None:
-        self.messages_dropped += 1
-
     @property
     def delivery_ratio(self) -> float:
         if self.messages_created == 0:
@@ -142,7 +136,6 @@ class MetricsCollector:
             "messages_created": self.messages_created,
             "messages_delivered": self.messages_delivered,
             "messages_expired": self.messages_expired,
-            "messages_dropped": self.messages_dropped,
             "delivery_ratio": self.delivery_ratio,
             "average_delay": self.average_delay,
             "average_hop_count": self.average_hop_count,
@@ -167,14 +160,3 @@ class MetricsCollector:
             "wasted_control_bytes": self.wasted_control_bits / 8,
             "peak_buffer_bytes": self.peak_buffer_bytes,
         }
-
-    def export_summary_csv(self, filepath: str | Path) -> None:
-        path = Path(filepath)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        data = self.summary()
-        # Flatten dictionary for simple CSV representation
-        flattened = {k: str(v) for k, v in data.items()}
-        with path.open("w", newline="", encoding="utf-8") as f:
-            writer = csv.DictWriter(f, fieldnames=list(flattened.keys()))
-            writer.writeheader()
-            writer.writerow(flattened)

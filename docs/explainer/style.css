@@ -1,0 +1,34 @@
+  @page { size: A4; margin: 18mm 17mm 18mm 17mm; }
+  :root { --ink:#1d2430; --muted:#5a6473; --line:#d9dee6; --accent:#c2410c; --blue:#1d4ed8; --green:#15803d; --soft:#f5f7fa; }
+  * { box-sizing: border-box; }
+  body { font-family: "Charter", "Georgia", serif; color: var(--ink); font-size: 10.6pt; line-height: 1.48; margin: 0; }
+  h1, h2, h3, .sans, table, figcaption, .box-title { font-family: "Avenir Next", "Helvetica Neue", Arial, sans-serif; }
+  h1 { font-size: 26pt; margin: 0 0 4mm; letter-spacing: -0.3px; }
+  h2 { font-size: 15pt; margin: 9mm 0 3mm; padding-bottom: 1.5mm; border-bottom: 1.5px solid var(--ink); break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 5mm 0 1.5mm; break-after: avoid; }
+  p { margin: 0 0 2.6mm; }
+  ul, ol { margin: 0 0 2.6mm; padding-left: 6mm; }
+  li { margin-bottom: 1mm; }
+  code, .mono { font-family: "SF Mono", Menlo, monospace; font-size: 8.8pt; background: var(--soft); padding: 0 1mm; border-radius: 2px; }
+  pre { font-family: "SF Mono", Menlo, monospace; font-size: 8.3pt; background: var(--soft); border: 1px solid var(--line); padding: 2.5mm 3mm; border-radius: 3px; white-space: pre-wrap; break-inside: avoid; }
+  table { border-collapse: collapse; width: 100%; font-size: 8.7pt; margin: 1.5mm 0 4mm; break-inside: avoid; }
+  th, td { border-bottom: 1px solid var(--line); padding: 1.3mm 1.8mm; text-align: left; vertical-align: top; }
+  th { background: var(--soft); font-weight: 600; border-bottom: 1.5px solid #b8c0cc; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .cover { height: 255mm; display: flex; flex-direction: column; justify-content: space-between; break-after: page; }
+  .cover .kicker { font-family: "Avenir Next", Arial, sans-serif; text-transform: uppercase; letter-spacing: 2px; color: var(--accent); font-size: 9pt; font-weight: 600; }
+  .cover .lede { font-size: 13pt; color: var(--muted); max-width: 150mm; }
+  .cover .meta { font-family: "Avenir Next", Arial, sans-serif; font-size: 9pt; color: var(--muted); border-top: 1px solid var(--line); padding-top: 3mm; }
+  .box { border: 1px solid var(--line); border-left: 4px solid var(--blue); background: #f8faff; padding: 3mm 4mm; margin: 3mm 0 4mm; break-inside: avoid; border-radius: 2px; }
+  .box.warn { border-left-color: var(--accent); background: #fff8f3; }
+  .box.ok { border-left-color: var(--green); background: #f5fbf6; }
+  .box-title { font-weight: 700; font-size: 9.5pt; margin-bottom: 1mm; }
+  figure { margin: 3mm 0 5mm; break-inside: avoid; text-align: center; }
+  figcaption { font-size: 8.5pt; color: var(--muted); margin-top: 1.5mm; }
+  .toc { columns: 2; column-gap: 10mm; font-family: "Avenir Next", Arial, sans-serif; font-size: 9.5pt; }
+  .toc div { margin-bottom: 1.2mm; }
+  .eq { font-family: "SF Mono", Menlo, monospace; font-size: 9pt; background: var(--soft); border-radius: 3px; padding: 2mm 3mm; margin: 1.5mm 0 3mm; break-inside: avoid; }
+  .page-break { break-before: page; }
+  .small { font-size: 9pt; color: var(--muted); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; }
+  svg text { font-family: "Avenir Next", "Helvetica Neue", Arial, sans-serif; }

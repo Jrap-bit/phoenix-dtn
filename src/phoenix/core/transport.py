@@ -191,12 +191,6 @@ class TCPTransport:
 
         self._tasks.clear()
 
-    @property
-    def connected_peers(self) -> frozenset[str]:
-        """Return the currently known peer identifiers."""
-
-        return frozenset(self._writers)
-
     async def _accept_connection(
         self,
         reader: asyncio.StreamReader,

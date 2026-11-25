@@ -355,23 +355,40 @@ baseline snapshot v0 and is labelled "baselines only".
 - Rehearse twice on the presenting laptop, including from a fresh clone (`uv sync --locked`).
 - If socket permission blocks the TCP demo, show its recorded output and say why.
 
-### 8.4 Demo commands (verified 23 November 2026)
+### 8.4 Demo commands (verified 25 November 2026)
+
+One command runs the whole live part (about 35 s plus pauses; press Enter between steps):
 
 ```bash
-uv sync --locked
+scripts/demo.sh
 ```
 
-```bash
-uv run python -m phoenix.simulator.tcp_demo
-```
+It runs, in order:
 
-```bash
-uv run python -m phoenix.simulator.runner --scenario hub_bottleneck --policy all --seed 42 --buffer-bytes 4000 --output-dir results/demo-hub
-```
+1. `phoenix.simulator.tcp_demo`: real TCP store-carry-forward A→B→C with a receipt back to B.
+   Forwarding choices are scripted, not made by a policy.
+2. `hub_bottleneck`, seed 101, 8,000 B buffers, with Phoenix, Priority-Epidemic, comparators A
+   and B (frozen tuned values), Epidemic and Direct. The terminal table adds `urgent_on_time`
+   and `normal_on_time`.
+3. The same run with `--urgent-share 0.5`.
+4. Opens `results/demo/hub/report.html`.
 
-```bash
-open results/demo-hub/report.html
-```
+Seed 101 on the bottleneck, for orientation (one seed, not evidence):
+
+| Policy | Urgent on-time | Normal on-time | Urgent 50%: urgent | Urgent 50%: normal |
+| --- | --- | --- | --- | --- |
+| Phoenix | 0.54 | 0.70 | 0.55 | 0.68 |
+| Priority-Epidemic | 0.46 | 0.08 | 0.39 | 0.05 |
+| Priority Spray (A) | 0.57 | 0.40 | 0.47 | 0.39 |
+| Utility drop (B) | 0.31 | 0.12 | 0.13 | 0.16 |
+| Epidemic | 0.06 | 0.22 | 0.08 | 0.30 |
+| Direct | 0.00 | 0.00 | 0.00 | 0.00 |
+
+Say out loud: one seed, one scenario, chosen because it is Phoenix's strongest setting. The
+20-seed results, including where Phoenix loses, are in `docs/results-report.md`.
+
+`DEMO_BATCH=1 scripts/demo.sh` runs without pauses and does not open a browser (rehearsal or
+backup recording).
 
 ---
 

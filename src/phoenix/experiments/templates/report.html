@@ -35,7 +35,7 @@ input::placeholder{color:var(--muted);opacity:1}
 'use strict';
 const data=JSON.parse(document.getElementById('run-data').textContent), config=data.configuration;
 const el=id=>document.getElementById(id), fmt=(x,d=2)=>x==null?'N/A':Number(x).toLocaleString(undefined,{maximumFractionDigits:d});
-const names={direct:'Direct',epidemic:'Epidemic',spray_wait:'Spray-and-Wait',prophet:'PRoPHET'};
+const names={direct:'Direct',epidemic:'Epidemic',spray_wait:'Spray-and-Wait',prophet:'PRoPHET',priority_epidemic:'Priority-Epidemic',priority_spray_wait:'Priority Spray (A)',utility_drop:'Utility drop (B)',phoenix:'Phoenix',phoenix_no_relay_estimates:'Phoenix (no relay est.)',phoenix_fixed_copies:'Phoenix (fixed copies)',phoenix_no_fairness_credit:'Phoenix (no credit)',phoenix_shared_eviction:'Phoenix (shared eviction)'};
 const colors=['var(--blue)','var(--teal)','var(--purple)','var(--red)'];
 const text=(tag,value,cls)=>{const n=document.createElement(tag);n.textContent=value;if(cls)n.className=cls;return n};
 const svg=(tag,attrs,parent)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,String(v)));parent.append(n);return n};

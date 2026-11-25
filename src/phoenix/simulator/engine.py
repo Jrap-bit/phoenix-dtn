@@ -10,7 +10,6 @@ from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field, replace
 from fractions import Fraction
 from itertools import count
-from pathlib import Path
 from typing import Any
 
 from phoenix.experiments.metrics import MetricsCollector
@@ -31,7 +30,7 @@ from phoenix.routing.priority_spray import PrioritySprayAndWait, PrioritySprayCo
 from phoenix.routing.prophet import ProphetConfig
 from phoenix.routing.utility_drop import UtilityDropConfig, UtilityDropRouting
 from phoenix.simulator.buffers import NodeBuffer, buffer_rule
-from phoenix.simulator.contacts import ContactEvent, ContactEventType, load_contact_trace
+from phoenix.simulator.contacts import ContactEvent, ContactEventType
 from phoenix.simulator.control import (
     Advertisement,
     ControlExchange,
@@ -310,9 +309,6 @@ class SimulationRunner:
         return removed
 
     # ------------------------------------------------------------------ input scheduling
-
-    def schedule_contact_events(self, trace_path: str | Path) -> None:
-        self.schedule_contacts(load_contact_trace(trace_path))
 
     def schedule_contacts(self, events: list[ContactEvent] | tuple[ContactEvent, ...]) -> None:
         contact_windows(events)  # Validate the complete batch before mutating the run.

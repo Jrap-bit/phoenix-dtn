@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phoenix: a guided tour of the code</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .file { font-family: "SF Mono", Menlo, monospace; font-size: 9.5pt; font-weight: 700; color: var(--blue); }
+  .api td:first-child { font-family: "SF Mono", Menlo, monospace; font-size: 8.3pt; white-space: nowrap; }
+  .lines { color: var(--muted); font-family: "Avenir Next", Arial, sans-serif; font-size: 8.5pt; font-weight: 400; }
+  h3 .lines { margin-left: 2mm; }
+</style>
+</head>
+<body>
+
+<section class="cover">
+  <div>
+    <div class="kicker">Advanced Computer Networks · Milestone 2</div>
+    <h1 style="font-size:34pt;margin-top:6mm">Phoenix: a guided<br>tour of the code</h1>
+    <p class="lede">Every package, module and test folder in the repository: what it is for, the main
+    classes and functions, how data moves between them, and how to change or extend it.
+    Read the companion "Phoenix, explained from zero" first if the networking ideas are new.</p>
+  </div>
+  <figure style="margin:0">
+    <svg viewBox="0 0 640 250" width="100%">
+      <defs><marker id="c0" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8z" fill="#5a6473"/></marker></defs>
+      <rect width="640" height="250" rx="6" fill="#f5f7fa"/>
+      <g font-size="12">
+        <rect x="30" y="30" width="170" height="80" rx="6" fill="#fff" stroke="#c2410c" stroke-width="1.5"/>
+        <text x="115" y="58" text-anchor="middle" font-weight="700">routing/</text>
+        <text x="115" y="78" text-anchor="middle" fill="#5a6473">decision rules:</text>
+        <text x="115" y="94" text-anchor="middle" fill="#5a6473">Phoenix + 7 others</text>
+        <rect x="235" y="30" width="170" height="80" rx="6" fill="#eef3ff" stroke="#1d4ed8" stroke-width="1.5"/>
+        <text x="320" y="58" text-anchor="middle" font-weight="700">simulator/</text>
+        <text x="320" y="78" text-anchor="middle" fill="#5a6473">event engine, buffers,</text>
+        <text x="320" y="94" text-anchor="middle" fill="#5a6473">links, scenarios, CLI</text>
+        <rect x="440" y="30" width="170" height="80" rx="6" fill="#fff" stroke="#15803d" stroke-width="1.5"/>
+        <text x="525" y="58" text-anchor="middle" font-weight="700">experiments/</text>
+        <text x="525" y="78" text-anchor="middle" fill="#5a6473">metrics, bundles, stats,</text>
+        <text x="525" y="94" text-anchor="middle" fill="#5a6473">figures, HTML report</text>
+        <line x1="233" y1="70" x2="203" y2="70" stroke="#5a6473" marker-end="url(#c0)"/>
+        <line x1="405" y1="70" x2="437" y2="70" stroke="#5a6473" marker-end="url(#c0)"/>
+        <rect x="235" y="150" width="170" height="70" rx="6" fill="#fff" stroke="#1d2430"/>
+        <text x="320" y="178" text-anchor="middle" font-weight="700">core/</text>
+        <text x="320" y="198" text-anchor="middle" fill="#5a6473">real TCP + SQLite node</text>
+        <text x="320" y="240" text-anchor="middle" fill="#5a6473" font-size="10">used only by the live TCP demo (simulator/tcp_demo.py)</text>
+        <line x1="320" y1="112" x2="320" y2="146" stroke="#5a6473" stroke-dasharray="4 3" marker-end="url(#c0)"/>
+      </g>
+    </svg>
+  </figure>
+  <div class="meta">Phoenix DTN project · Python 3.14 · about 8,300 lines in <span class="mono">src/</span>, 304 tests ·
+  written 25 November 2026 against branch <span class="mono">fix/phoenix-peer-aging</span>, after removing unused code.</div>
+</section>
+
+<h2 style="margin-top:0">Contents</h2>
+<div class="toc">
+  <div>1. The repository at a glance</div>
+  <div>2. The life of one simulation run</div>
+  <div>3. routing/: the decision rules</div>
+  <div>4. simulator/: inputs</div>
+  <div>5. simulator/: the engine and its helpers</div>
+  <div>6. simulator/: CLI, diagnostics, TCP demo</div>
+  <div>7. experiments/: measuring a run</div>
+  <div>8. experiments/: multi-seed evaluation</div>
+  <div>9. core/: the live networking layer</div>
+  <div>10. tests/: what is guaranteed</div>
+  <div>11. Other folders</div>
+  <div>12. How to extend the code</div>
+  <div>13. What the clean-up removed</div>
+  <div>Appendix: event types and commands</div>
+</div>
+
+<!-- ================= 1 ================= -->
+<h2>1. The repository at a glance</h2>
+<p>The project is a Python package called <span class="mono">phoenix</span> in the <b>src layout</b> (code lives in
+<span class="mono">src/phoenix/</span>, not the repository root). It is managed with <b>uv</b>: <span class="mono">pyproject.toml</span>
+declares the project, <span class="mono">uv.lock</span> pins every dependency version, and <span class="mono">uv run …</span>
+runs a command inside that exact environment. Runtime dependencies are only <b>pandas</b> and <b>matplotlib</b>
+(numpy comes with them); <b>pytest</b>, <b>pytest-asyncio</b> and <b>ruff</b> are development tools.</p>
+<table>
+  <tr><th style="width:26%">Path</th><th>What it holds</th></tr>
+  <tr><td class="mono">src/phoenix/routing/</td><td>Routing policies: the rules a node uses during a contact. Pure decision logic, no I/O.</td></tr>
+  <tr><td class="mono">src/phoenix/simulator/</td><td>The discrete-event simulator, its inputs (contact traces, workloads, scenarios), the single-run CLI and the live TCP demo.</td></tr>
+  <tr><td class="mono">src/phoenix/experiments/</td><td>Metrics, run bundles, the HTML report, and the multi-seed evaluation, tuning, report and figure tools.</td></tr>
+  <tr><td class="mono">src/phoenix/core/</td><td>A real networked node: message model, wire framing, SQLite storage, asyncio TCP transport.</td></tr>
+  <tr><td class="mono">tests/</td><td>304 pytest tests mirroring the four packages.</td></tr>
+  <tr><td class="mono">scenarios/</td><td>Small hand-written contact traces (2–4 nodes) used as test fixtures and by the TCP demo.</td></tr>
+  <tr><td class="mono">configs/frozen-policies.json</td><td>The tuned policy settings used by every evaluation.</td></tr>
+  <tr><td class="mono">scripts/demo.sh</td><td>One-command live demo for the presentation.</td></tr>
+  <tr><td class="mono">docs/</td><td>Method, model, comparator, tuning, trace and results documents, plus these PDFs.</td></tr>
+  <tr><td class="mono">results/</td><td>Generated output (git-ignored). Never edited by hand.</td></tr>
+</table>
+<div class="box">
+  <div class="box-title">Three rules the whole code base follows</div>
+  <ol style="margin:0">
+    <li><b>Policies decide, the engine executes.</b> A routing policy receives read-only views and returns a list of
+      decisions. It never touches storage, time, links or other nodes. The engine checks and carries out decisions.</li>
+    <li><b>Nodes only know what they could really know.</b> The engine is also the "monitor" that knows the global
+      truth (for measurement), but it never hands that truth to a policy.</li>
+    <li><b>Everything is reproducible.</b> Exact fraction arithmetic for time, explicit random seeds, deterministic
+      tie-breaks, and every run writes its inputs, configuration, git revision and input hashes.</li>
+  </ol>
+</div>
+
+<!-- ================= 2 ================= -->
+<h2>2. The life of one simulation run</h2>
+<p>Following one command through the code is the fastest way to understand how the pieces connect:</p>
+<pre>uv run python -m phoenix.simulator.runner --scenario hub_bottleneck --policy phoenix \
+    --seed 42 --buffer-bytes 8000 --output-dir results/demo</pre>
+
+<figure>
+<svg viewBox="0 0 660 330" width="100%">
+  <defs><marker id="c1" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8z" fill="#5a6473"/></marker></defs>
+  <g font-size="10.5">
+    <rect x="10" y="10" width="190" height="40" rx="5" fill="#fff" stroke="#1d2430"/><text x="105" y="28" text-anchor="middle" font-weight="700">runner.main()</text><text x="105" y="42" text-anchor="middle" fill="#5a6473">parse flags, pick policies</text>
+    <rect x="10" y="70" width="190" height="40" rx="5" fill="#fff" stroke="#1d2430"/><text x="105" y="88" text-anchor="middle" font-weight="700">scenarios.build_scenario()</text><text x="105" y="102" text-anchor="middle" fill="#5a6473">contacts + seeded workload</text>
+    <rect x="10" y="130" width="190" height="40" rx="5" fill="#fff" stroke="#1d2430"/><text x="105" y="148" text-anchor="middle" font-weight="700">diagnostics.diagnose()</text><text x="105" y="162" text-anchor="middle" fill="#5a6473">offline oracle (report only)</text>
+    <line x1="105" y1="50" x2="105" y2="67" stroke="#5a6473" marker-end="url(#c1)"/><line x1="105" y1="110" x2="105" y2="127" stroke="#5a6473" marker-end="url(#c1)"/>
+    <rect x="240" y="10" width="410" height="230" rx="6" fill="#eef3ff" stroke="#1d4ed8"/>
+    <text x="445" y="30" text-anchor="middle" font-weight="700">engine.SimulationRunner (one per policy)</text>
+    <text x="255" y="52">schedule_contacts() / schedule_workload() → events in a heap</text>
+    <text x="255" y="72">run(): pop the earliest event, move the clock, handle it:</text>
+    <text x="270" y="92">CONTACT_UP → control exchange starts (costs link time)</text>
+    <text x="270" y="110">CONTROL_COMPLETE → peers' views built, policy.on_contact_up()</text>
+    <text x="270" y="128">WORKLOAD_ITEM → message created, source buffer admission</text>
+    <text x="270" y="146">DISPATCH → policy.select_transfers() → admission → TransferEngine.start()</text>
+    <text x="270" y="164">TRANSFER_COMPLETE → copy stored / delivered, tokens, receipts</text>
+    <text x="270" y="182">MESSAGE_EXPIRE → every copy dropped</text>
+    <text x="270" y="200">CONTACT_DOWN → abort anything still in flight</text>
+    <text x="255" y="224">every step appends a structured event and updates MetricsCollector</text>
+    <line x1="200" y1="90" x2="237" y2="90" stroke="#5a6473" marker-end="url(#c1)"/>
+    <rect x="240" y="270" width="190" height="45" rx="5" fill="#fff" stroke="#15803d"/><text x="335" y="289" text-anchor="middle" font-weight="700">results.build_policy_result()</text><text x="335" y="304" text-anchor="middle" fill="#5a6473">per-message outcomes</text>
+    <rect x="460" y="270" width="190" height="45" rx="5" fill="#fff" stroke="#15803d"/><text x="555" y="289" text-anchor="middle" font-weight="700">results.export_bundle()</text><text x="555" y="304" text-anchor="middle" fill="#5a6473">CSV, JSON, report.html</text>
+    <line x1="335" y1="240" x2="335" y2="267" stroke="#5a6473" marker-end="url(#c1)"/><line x1="430" y1="292" x2="457" y2="292" stroke="#5a6473" marker-end="url(#c1)"/>
+  </g>
+</svg>
+<figcaption>One run end to end. The evaluation driver (Section 8) repeats exactly this for many seeds and policies.</figcaption>
+</figure>
+
+<h3>Events and their order</h3>
+<p>The engine is a <b>discrete-event simulator</b>: nothing happens between events, and time jumps from one event to
+the next. Events sit in a priority queue (<span class="mono">heapq</span>) ordered by <b>(time, priority, sequence)</b>.
+When several events share a timestamp the priority decides, and that order is a modelling decision:</p>
+<table>
+  <tr><th class="n" style="width:9%">Order</th><th style="width:22%">Constant</th><th>Why it goes here</th></tr>
+  <tr><td class="n">0</td><td class="mono">EXPIRE</td><td>A message expiring exactly when something else happens is already expired (<span class="mono">now &gt;= expires_at</span>).</td></tr>
+  <tr><td class="n">1</td><td class="mono">COMPLETE</td><td>A transfer or control exchange finishing exactly at contact closure counts as finished.</td></tr>
+  <tr><td class="n">2</td><td class="mono">CONTACT_DOWN</td><td>Close links before opening new ones at the same instant.</td></tr>
+  <tr><td class="n">3</td><td class="mono">CREATE</td><td>New messages exist before a same-time contact can use them.</td></tr>
+  <tr><td class="n">4</td><td class="mono">CONTACT_UP</td><td>Open new contacts.</td></tr>
+  <tr><td class="n">5</td><td class="mono">DISPATCH</td><td>Only after the state at this instant is settled, ask policies what to send.</td></tr>
+</table>
+<p>The <span class="mono">sequence</span> counter breaks remaining ties in creation order, so runs are deterministic.
+Time is stored as Python <span class="mono">Fraction</span> internally: 1,500 bytes at 8,000 bit/s is exactly 3/2 s, so a
+transfer that fits a contact exactly is never lost to floating-point rounding.</p>
+
+<h3>One transfer, step by step</h3>
+<ol>
+  <li><b>Dispatch.</b> For each idle open contact, alternating direction, the engine builds a <span class="mono">LocalState</span>
+    (the sender's unexpired, unlocked messages) and calls the policy's <span class="mono">select_transfers()</span>.</li>
+  <li><b>Admission.</b> For the first usable decision, <span class="mono">_plan_admission()</span> asks the <i>receiver</i>:
+    already have it? already know it was delivered? is it for me? does it fit? If not, may I evict something
+    (the policy's <span class="mono">choose_evictions</span>, else the run's shared rule)?</li>
+  <li><b>Start.</b> <span class="mono">TransferEngine.start()</span> validates token conservation, marks the link busy, and
+    computes completion time = now + 8 × (payload + overhead) / rate. The receiver reserves buffer space and locks
+    any eviction victims.</li>
+  <li><b>Complete or abort.</b> At completion the engine re-checks everything (still before expiry? contact still up?
+    not a duplicate?). If fine, it commits: sender's tokens, receiver's copy (hop count + 1), evictions, peer
+    inventory views, metrics, and the policy hooks <span class="mono">on_message_sent</span> /
+    <span class="mono">on_message_received</span>. If not, the attempt is aborted and the bits already sent are
+    counted as wasted.</li>
+  <li><b>Delivery.</b> If the receiver is the destination, <span class="mono">_deliver()</span> records the delivery once
+    (by message ID), and both the destination and the delivering hop learn a receipt. Everyone else learns it only
+    through later control exchanges.</li>
+</ol>
+
+<!-- ================= 3 ================= -->
+<h2>3. routing/: the decision rules</h2>
+<p>Every policy is a plain Python object, one instance per node. The engine calls it through a small interface.</p>
+
+<h3><span class="file">routing/base.py</span><span class="lines">138 lines · the contract</span></h3>
+<table class="api">
+  <tr><th style="width:28%">Type</th><th>Role</th></tr>
+  <tr><td>MessageView</td><td>Frozen view of one stored copy: ID, source, destination, size, expiry, priority, copy tokens, hop count.</td></tr>
+  <tr><td>LocalState</td><td>The node's ID plus a tuple of its <span class="mono">MessageView</span>s. Read-only.</td></tr>
+  <tr><td>PeerSummary</td><td>What this node was told about the peer at contact start (inventory, estimates, receipts, free bytes, advertisement time), updated only by what this node itself observes during the contact.</td></tr>
+  <tr><td>Transfer</td><td>A decision: message ID, peer, a reason string, and for copy-budget policies the tokens before / kept / sent.</td></tr>
+  <tr><td>RoutingPolicy</td><td>A <span class="mono">Protocol</span> (structural interface) with five hooks, below.</td></tr>
+</table>
+<table class="api">
+  <tr><th style="width:30%">Hook</th><th>Called when</th></tr>
+  <tr><td>on_contact_up(local, peer, now)</td><td>The contact-start control exchange has completed; update encounter history.</td></tr>
+  <tr><td>select_transfers(local, peer, capacity, now)</td><td>The link is free; return ranked decisions. <b>Must be side-effect free.</b></td></tr>
+  <tr><td>on_message_received(msg, from, now)</td><td>A copy arrived at this node.</td></tr>
+  <tr><td>on_receipt(receipt, from, now)</td><td>This node learned a delivery.</td></tr>
+  <tr><td>on_contact_down(peer, now)</td><td>The contact closed.</td></tr>
+</table>
+<p>Optional hooks, found by the engine with <span class="mono">getattr</span> only if a policy defines them:
+<span class="mono">initial_copy_tokens(msg, now)</span> (source copy budget), <span class="mono">on_message_sent(id, tokens_after)</span>
+(commit token balance after success), <span class="mono">advertised_estimates(now)</span> (what to put in the control
+exchange), <span class="mono">choose_evictions(local, incoming, bytes_needed, now)</span> (own buffer rule), and
+<span class="mono">reset()</span>.</p>
+
+<h3>The baselines</h3>
+<table>
+  <tr><th style="width:27%">File</th><th>What the code does</th></tr>
+  <tr><td><span class="file">direct.py</span> <span class="lines">84</span></td><td><span class="mono">DirectDelivery</span>: offers a message only when the peer <i>is</i> its destination.</td></tr>
+  <tr><td><span class="file">epidemic.py</span> <span class="lines">81</span></td><td><span class="mono">EpidemicRouting</span>: offers every message the peer does not already hold, in buffer order. (The receiver's admission check refuses copies it holds a receipt for.)</td></tr>
+  <tr><td><span class="file">spray_wait.py</span> <span class="lines">158</span></td><td><span class="mono">SprayAndWait</span>: sets <span class="mono">initial_tokens</span> (default 4) at the source; a relay hand-off sends ⌊n/2⌋ tokens and keeps the rest; one token means "wait for the destination". Token state changes only in <span class="mono">on_message_sent</span>.</td></tr>
+  <tr><td><span class="file">prophet.py</span> <span class="lines">217</span></td><td><span class="mono">ProphetRouting</span> + <span class="mono">ProphetConfig</span> (p_init 0.75, β 0.25, γ 0.98, aging every 1 s): per-destination predictability, direct and transitive updates, aging; forwards when the peer's value is higher. Advertises its table via <span class="mono">advertised_estimates</span>.</td></tr>
+</table>
+
+<h3>Priority-aware comparators</h3>
+<table>
+  <tr><th style="width:27%">File</th><th>What the code does</th></tr>
+  <tr><td><span class="file">priority_epidemic.py</span> <span class="lines">60</span></td><td>Subclass of Epidemic: sorts by (priority desc, expiry, ID) and evicts lower priority via the shared <span class="mono">evict_lower_priority</span>.</td></tr>
+  <tr><td><span class="file">priority_spray.py</span> <span class="lines">96</span></td><td>Comparator A. Subclass of Spray-and-Wait with per-class budgets (<span class="mono">low/normal/urgent_tokens</span> = 2/4/8) and priority order.</td></tr>
+  <tr><td><span class="file">utility_drop.py</span> <span class="lines">182</span></td><td>Comparator B. Estimates a local meeting rate λ and copy count n, computes the marginal delivery utility of one more copy per message (class-weighted), sends by utility, and evicts lowest utility below the incoming copy.</td></tr>
+</table>
+
+<h3><span class="file">routing/phoenix.py</span><span class="lines">421 lines · the proposed method</span></h3>
+<p><span class="mono">PhoenixConfig</span> is a frozen dataclass of every parameter (validated in <span class="mono">__post_init__</span>)
+including the four ablation switches. <span class="mono">PhoenixRouting</span> keeps per-node state: encounter estimates
+and their timestamps, inter-contact interval average, token balances, and per-message normal-service credit.</p>
+<table class="api">
+  <tr><th style="width:30%">Method</th><th>Purpose</th></tr>
+  <tr><td>_age / _effective_predictability</td><td>Decay estimates by γ per aging interval since last update, without mutating state.</td></tr>
+  <tr><td>_direct_update / _transitivity_update</td><td>PRoPHET-style updates on contact; transitive evidence scaled by advertisement freshness F; never for itself or the peer.</td></tr>
+  <tr><td>_local_route_score / _peer_route_score / _peer_estimate</td><td>Own aged estimate vs the peer's advertised estimate aged the same way since <span class="mono">advertised_at</span>, × F, so both are on the same scale.</td></tr>
+  <tr><td>_route_benefit, _urgency, _candidate</td><td>Relay benefit B, urgency U, score S, and the token split for one message; return a <span class="mono">_Candidate</span> or nothing.</td></tr>
+  <tr><td>initial_copy_tokens</td><td>Source budget from priority, deadline tightness vs observed contact interval, and local backlog.</td></tr>
+  <tr><td>select_transfers</td><td>Score all eligible candidates, sort with deterministic tie-breaks, return up to <span class="mono">capacity</span> decisions.</td></tr>
+  <tr><td>on_message_sent</td><td>Commit the kept token count and clear that message's credit.</td></tr>
+  <tr><td>choose_evictions / _admission_utility</td><td>All-or-nothing victim plan among strictly lower-utility copies; or the shared rule when the ablation is on.</td></tr>
+</table>
+<p class="small">The equations are in <span class="mono">docs/phoenix-method.md</span> and the explainer PDF.</p>
+
+<h3><span class="file">routing/__init__.py</span></h3>
+<p>Re-exports the public names so other packages write <span class="mono">from phoenix.routing import PhoenixRouting</span>.</p>
+
+<!-- ================= 4 ================= -->
+<h2>4. simulator/: inputs</h2>
+
+<h3><span class="file">contacts.py</span><span class="lines">81 lines</span></h3>
+<p><span class="mono">ContactEvent</span> (event ID, UP/DOWN type, time, node A, node B, bandwidth in bit/s) validated on construction.
+<span class="mono">load_contact_trace(path)</span> reads the CSV format every trace uses and reports bad rows with their line number.</p>
+
+<h3><span class="file">workload.py</span><span class="lines">126 lines</span></h3>
+<p><span class="mono">WorkloadItem</span>: one message to inject (ID, creation time, source, destination, size, TTL, priority).
+<span class="mono">generate_workload()</span> makes a seeded random one; <span class="mono">load_workload()</span> reads an explicit CSV so a
+run can be replayed exactly. Contacts and workload are always separate inputs.</p>
+
+<h3><span class="file">scenarios.py</span><span class="lines">393 lines</span></h3>
+<p>The built-in experiments. <span class="mono">SCENARIOS</span> maps a name to a title and description;
+<span class="mono">build_scenario(name, seed, options)</span> returns a <span class="mono">PreparedScenario</span> (contacts, workload,
+end time, metadata). Contact schedules are fixed per scenario, except <span class="mono">random_communities</span>,
+whose contacts come from <span class="mono">_random_community_contacts</span> (exponential meeting gaps) on its own random
+stream. <span class="mono">WorkloadOptions</span> holds the traffic knobs (urgent share, bursts, change time) and
+<span class="mono">_generate_messages</span> draws messages in a fixed call order so defaults stay reproducible.
+<span class="mono">build_trace_scenario</span> puts a seeded workload on an imported trace.</p>
+
+<h3><span class="file">trace_import.py</span><span class="lines">360 lines</span></h3>
+<p>Converts a measured trace (e.g. SocioPatterns) into the contact CSV. <span class="mono">read_intervals</span> parses,
+filters by time window and clips rows, counting every rejected row by reason; <span class="mono">merge_intervals</span>
+joins touching samples of the same pair; <span class="mono">convert</span> emits UP/DOWN rows; <span class="mono">import_trace</span>
+writes the CSV plus a <span class="mono">.provenance.json</span> with counts, licence, URL and hashes. It has its own CLI.</p>
+
+<!-- ================= 5 ================= -->
+<h2>5. simulator/: the engine and its helpers</h2>
+
+<h3><span class="file">transfers.py</span><span class="lines">146 lines · links and timing</span></h3>
+<table class="api">
+  <tr><th style="width:26%">Name</th><th>Role</th></tr>
+  <tr><td>exact_time()</td><td>Converts a float to an exact <span class="mono">Fraction</span>; rejects NaN/∞.</td></tr>
+  <tr><td>ActiveContact</td><td>An open link: the pair, rate, start time, busy transfer, next direction, any running control exchange, and byte counters.</td></tr>
+  <tr><td>InFlightTransfer</td><td>One attempt: IDs, decision, start and completion times, wire bits; <span class="mono">bits_sent_at(t)</span> for aborts.</td></tr>
+  <tr><td>TransferEngine</td><td>Reservations: one transfer per link, no double-sending of a token budget, no duplicate incoming copy. <span class="mono">start()</span> validates token conservation; <span class="mono">release()</span> frees the link and counts bits.</td></tr>
+</table>
+
+<h3><span class="file">buffers.py</span><span class="lines">146 lines · finite storage</span></h3>
+<p><span class="mono">NodeBuffer</span> holds one node's copies with a byte capacity (or none = unlimited), tracks used and
+reserved bytes and the peak, and supports <span class="mono">reserve</span>/<span class="mono">release</span> of space for incoming
+transfers with locked eviction victims. <span class="mono">evict_lower_priority</span> is the shared eviction rule;
+<span class="mono">BUFFER_POLICIES</span> and <span class="mono">buffer_rule()</span> map the CLI's <span class="mono">--buffer-policy</span>
+(<span class="mono">reject</span> or <span class="mono">evict_lower_priority</span>) to it.</p>
+
+<h3><span class="file">control.py</span><span class="lines">168 lines · the contact-start chat</span></h3>
+<p><span class="mono">SimulationReceipt</span> is a delivery proof held by a node. <span class="mono">Advertisement</span> is one node's
+snapshot (inventory, receipts, estimates, free bytes, time). <span class="mono">ControlModel</span> declares byte sizes per
+field (header 32 B, inventory entry 16 B, receipt 24 B, estimate 10 B) and whether to send only the changes since the
+last exchange with that peer (<span class="mono">compact()</span>, default), everything (<span class="mono">full()</span>) or nothing
+(<span class="mono">free()</span>, diagnostic). <span class="mono">ControlExchange</span> is one running exchange on a link.</p>
+
+<h3><span class="file">engine.py</span><span class="lines">1,013 lines · the simulator</span></h3>
+<p>The top of the file is the <b>policy registry</b>: <span class="mono">_POLICY_SPECS</span> maps each name to its defaults and
+a builder; <span class="mono">parse_policy("spray_wait:initial_tokens=8")</span> splits and type-checks overrides;
+<span class="mono">create_routing_policy()</span> builds one; <span class="mono">policy_parameters()</span> records the full parameter set
+for provenance. <span class="mono">SimulationRunner</span> is the rest, grouped by banner comments:</p>
+<table class="api">
+  <tr><th style="width:28%">Group</th><th>Methods and what they do</th></tr>
+  <tr><td>setup and helpers</td><td><span class="mono">_ensure_node</span> creates buffer, receipt store and policy on first sight; <span class="mono">_schedule</span>, <span class="mono">_emit</span> (structured event), <span class="mono">_log</span> (human line), <span class="mono">_store</span>, <span class="mono">_drop</span>.</td></tr>
+  <tr><td>input scheduling</td><td><span class="mono">schedule_contacts</span>, <span class="mono">schedule_workload</span> validate whole batches before queueing; <span class="mono">register_event_handler</span> lets tests observe custom events.</td></tr>
+  <tr><td>contacts and control</td><td><span class="mono">handle_contact_event</span>; <span class="mono">_advertise</span> builds a snapshot; <span class="mono">_start_control</span> charges its bytes; <span class="mono">_complete_control</span> builds both <span class="mono">PeerSummary</span> views, learns receipts and calls <span class="mono">on_contact_up</span>; <span class="mono">_abort_control</span>.</td></tr>
+  <tr><td>receipts</td><td><span class="mono">_learn_receipt</span>: store once, abort pending sends of that message involving this node, purge the local copy, call <span class="mono">on_receipt</span>.</td></tr>
+  <tr><td>admission</td><td><span class="mono">_plan_admission</span> returns an <span class="mono">AdmissionPlan</span> with a reason (receipt_known, duplicate, destination, fits, exceeds_capacity, buffer_full, evict); <span class="mono">_execute_evictions</span>; <span class="mono">_note_refusal</span>.</td></tr>
+  <tr><td>messages</td><td><span class="mono">handle_workload_item</span>: create, set initial tokens, admit at the source or record a source rejection, schedule expiry.</td></tr>
+  <tr><td>dispatch and transfers</td><td><span class="mono">_dispatch</span>, <span class="mono">_deferred_decisions</span> (for fairness measurement), <span class="mono">_complete_transfer</span>, <span class="mono">_abort_transfer</span>, <span class="mono">_deliver</span>, <span class="mono">_expire_message</span>.</td></tr>
+  <tr><td>main loop</td><td><span class="mono">run(until)</span> processes events up to the horizon, then aborts anything still in flight; <span class="mono">reset()</span>; <span class="mono">resource_configuration()</span> describes the model for the bundle.</td></tr>
+</table>
+<div class="box">
+  <div class="box-title">Where global truth lives (and must not leak)</div>
+  <span class="mono">delivered_message_ids</span>, <span class="mono">expired_message_ids</span> and the full event list are the monitor's
+  view, used only for metrics. Policies get <span class="mono">LocalState</span> and <span class="mono">PeerSummary</span>, never these.
+</div>
+
+<!-- ================= 6 ================= -->
+<h2>6. simulator/: CLI, diagnostics, TCP demo</h2>
+
+<h3><span class="file">runner.py</span><span class="lines">293 lines · single-run CLI</span></h3>
+<p><span class="mono">main()</span> parses flags (<span class="mono">--scenario</span> or <span class="mono">--trace</span>/<span class="mono">--workload</span>,
+<span class="mono">--policy</span>, <span class="mono">--seed</span>, buffer and control options, workload knobs, <span class="mono">--output-dir</span>),
+runs each policy on identical inputs, prints a comparison table, offline diagnostics and model limitations, and
+optionally writes a bundle. <span class="mono">--policy</span> takes a name, <span class="mono">all</span> (four classic baselines), a
+comma-separated list of <span class="mono">label=name:key=value</span>, or <span class="mono">@configs/frozen-policies.json</span>. It also
+re-exports engine classes so older imports keep working.</p>
+
+<h3><span class="file">diagnostics.py</span><span class="lines">144 lines · the offline oracle</span></h3>
+<p><span class="mono">contact_windows</span> validates and pairs UP/DOWN rows. <span class="mono">relaxed_arrivals</span> computes, for each
+message, the earliest time any time-respecting path could reach the destination, ignoring queues, buffers and
+control bytes: an optimistic bound. <span class="mono">diagnose</span> adds warnings: endpoints absent from the trace, messages created after the last contact, messages with no
+temporal path, payloads too big for every contact, and single-class workloads. Used only for reports and sanity checks; never passed to a policy.</p>
+
+<h3><span class="file">tcp_demo.py</span><span class="lines">142 lines · live demo</span></h3>
+<p>Starts three real <span class="mono">core.Node</span>s on loopback TCP with separate temporary SQLite files, replays
+<span class="mono">scenarios/three_node_chain.csv</span> in wall-clock time, sends A→B then B→C inside the contact windows,
+and checks that C delivered and B received C's receipt. Forwarding choices are scripted; no routing policy runs here.</p>
+
+<!-- ================= 7 ================= -->
+<h2>7. experiments/: measuring a run</h2>
+
+<h3><span class="file">metrics.py</span><span class="lines">162 lines</span></h3>
+<p><span class="mono">MetricsCollector</span> counts during a run (created, forwarded, started, aborted, rejected, redundant,
+evictions, source rejections, receipts, control bytes, buffer peak, deliveries with delay and hops, expiries) and
+<span class="mono">summary()</span> returns them as a dictionary. Its averages are 0.0 when nothing was delivered (kept for old callers); <span class="mono">results.build_policy_result</span> replaces them with <span class="mono">null</span>, so artifacts and reports show N/A, never a fake 0.</p>
+
+<h3><span class="file">results.py</span><span class="lines">271 lines · bundles</span></h3>
+<p><span class="mono">build_policy_result</span> turns one run's structured events into per-message outcomes (delivered,
+expired, pending, rejected, path, delay). <span class="mono">model_limitations</span> writes the limitation text for the actual
+configuration. <span class="mono">git_state</span> and <span class="mono">input_hashes</span> record provenance.
+<span class="mono">export_bundle</span> writes <span class="mono">results.json</span>, <span class="mono">configuration.json</span>,
+<span class="mono">contacts.csv</span>, <span class="mono">workload.csv</span>, <span class="mono">summary.csv</span>, <span class="mono">messages.csv</span>,
+<span class="mono">events.jsonl</span> and <span class="mono">report.html</span>.</p>
+
+<h3><span class="file">templates/report.html</span><span class="lines">93 lines · offline browser report</span></h3>
+<p>A single HTML file with inline CSS and JavaScript. <span class="mono">export_bundle</span> replaces the
+<span class="mono">__PHOENIX_DATA__</span> placeholder with the run's JSON (escaped so it cannot close the script tag). The
+page draws the policy comparison, cumulative deliveries, a contact-replay graph with a time slider, message search
+and filters, per-message paths, a paginated event table and download links. It uses <span class="mono">textContent</span>
+for all data, needs no server or internet, and ships inside the package (see <span class="mono">pyproject.toml</span>
+package-data).</p>
+
+<h3><span class="file">outcomes.py</span><span class="lines">252 lines</span></h3>
+<p><span class="mono">run_outcomes</span> flattens one run into the row the evaluation uses: per-class offered / on-time /
+expired / pending counts and ratios, delay statistics with sample counts (<span class="mono">percentile</span> is the
+standard "type 7"), bytes per delivery split into payload/control/wasted, and from the events: class service shares,
+deferral counts and the "starved" indicator. <span class="mono">_phase_ratios</span> splits before/after a contact change.</p>
+
+<h3><span class="file">plots.py</span><span class="lines">28 lines</span></h3>
+<p>Two helpers used by the runner: <span class="mono">generate_summary_table</span> (pandas table) and
+<span class="mono">plot_delivery_ratio</span> (bar chart for <span class="mono">--output-plot</span>).</p>
+
+<!-- ================= 8 ================= -->
+<h2>8. experiments/: multi-seed evaluation</h2>
+
+<h3><span class="file">evaluate.py</span><span class="lines">807 lines · the paired driver</span></h3>
+<table class="api">
+  <tr><th style="width:27%">Name</th><th>Role</th></tr>
+  <tr><td>Setting</td><td>Resources and workload knobs shared by all policies (buffer bytes and rule, control model, overhead, urgent share…).</td></tr>
+  <tr><td>ScenarioSource</td><td>A built-in scenario or an imported trace; <span class="mono">prepare(seed, setting)</span> and per-seed replay commands.</td></tr>
+  <tr><td>parse_seeds, parse_sweep, read_policy_entries, split_label</td><td>CLI parsing: <span class="mono">101-120</span>, <span class="mono">buffer_bytes=unlimited,8000</span>, <span class="mono">@config.json</span>, <span class="mono">label=spec</span>.</td></tr>
+  <tr><td>run_seed</td><td>Build one scenario for a seed, run every policy on identical inputs, turn each into an outcome row; failures become recorded rows, not crashes.</td></tr>
+  <tr><td>summarize, bootstrap_mean_ci</td><td>Mean, SD, n and a deterministic 95% percentile bootstrap interval per policy and metric.</td></tr>
+  <tr><td>paired_differences</td><td>Focus-minus-comparator per seed, with interval and better/tied/worse counts.</td></tr>
+  <tr><td>evaluate_scenario, evaluate_sweep</td><td>Write <span class="mono">runs.csv</span>, <span class="mono">summary.csv</span>, <span class="mono">paired.csv</span>, <span class="mono">manifest.json</span> per scenario; a sweep repeats that per factor value.</td></tr>
+</table>
+
+<h3><span class="file">tune.py</span><span class="lines">200 lines</span></h3>
+<p><span class="mono">candidates</span> builds the declared grid (one parameter per tunable policy);
+<span class="mono">run_tuning</span> runs it on tuning seeds 1–5 (it refuses evaluation seeds); <span class="mono">choose</span> applies the
+objective (mean of urgent and normal on-time) and tie-break; <span class="mono">frozen_entries</span> writes
+<span class="mono">configs/frozen-policies.json</span>.</p>
+
+<h3><span class="file">report.py</span><span class="lines">280 lines</span></h3>
+<p>Reads evaluation folders and renders Markdown tables (setup, results, paired, ablations, sweeps, negative control).
+<span class="mono">fill_document</span> replaces only the text between <span class="mono">GENERATED</span> markers in
+<span class="mono">docs/results-report.md</span>, so hand-written prose stays put and numbers are never typed by hand.</p>
+
+<h3><span class="file">figures.py</span><span class="lines">436 lines</span></h3>
+<p>Matplotlib figures and CSV tables from the same artifacts: F1 urgent-vs-normal trade-off, F2 paired forest
+plots, F3 sweeps, F4 bytes split, F5 before/after phases, T2 main table, T4 win/tie/loss. Every figure gets a
+caption with setting, seeds and model version.</p>
+
+<!-- ================= 9 ================= -->
+<h2>9. core/: the live networking layer</h2>
+<p>This package is a real (if small) DTN node, built in Milestone 1. The simulator does not use it; only
+<span class="mono">tcp_demo.py</span> does. It is kept as the base for a future live version of the routing policies.</p>
+<table>
+  <tr><th style="width:24%">File</th><th>What the code does</th></tr>
+  <tr><td><span class="file">message.py</span> <span class="lines">255</span></td><td><span class="mono">Message</span> (UUID, source, destination, created/expires, <span class="mono">Priority</span> LOW/NORMAL/HIGH, UTF-8 payload, copy tokens, hop count) and <span class="mono">Receipt</span>; both validate every field and convert to/from JSON dictionaries.</td></tr>
+  <tr><td><span class="file">framing.py</span> <span class="lines">180</span></td><td>Wire format: 4-byte big-endian length, then UTF-8 JSON (max 1 MiB). Frame types HELLO, INVENTORY, MESSAGE, RECEIPT, ERROR. <span class="mono">encode_frame</span>, <span class="mono">decode_frame</span>, and the async <span class="mono">read_frame</span>/<span class="mono">write_frame</span>.</td></tr>
+  <tr><td><span class="file">storage.py</span> <span class="lines">402</span></td><td><span class="mono">MessageStore</span>: SQLite tables <span class="mono">messages</span>, <span class="mono">seen_messages</span>, <span class="mono">receipts</span>; byte-capped buffer (<span class="mono">BufferFullError</span>); pending list, receipts, expiry clean-up.</td></tr>
+  <tr><td><span class="file">transport.py</span> <span class="lines">296</span></td><td><span class="mono">Transport</span> interface and <span class="mono">TCPTransport</span>: asyncio server, HELLO handshake to learn the peer ID, one reader task per peer, per-peer write locks.</td></tr>
+  <tr><td><span class="file">node.py</span> <span class="lines">238</span></td><td><span class="mono">Node</span> ties a store and a transport: create messages, send a stored message to a peer, store incoming messages, and answer final delivery with a receipt.</td></tr>
+</table>
+
+<!-- ================= 10 ================= -->
+<h2>10. tests/: what is guaranteed</h2>
+<p>Run with <span class="mono">uv run pytest -q</span> (about 15 s). The folders mirror the packages. Counts are collected test cases (278 test functions; some run with several parameter sets), 304 in total.</p>
+<table>
+  <tr><th style="width:22%">Folder</th><th class="n" style="width:10%">Test cases</th><th>What they pin down</th></tr>
+  <tr><td class="mono">tests/core/</td><td class="n">42</td><td>Message/receipt validation and JSON round trips; framing limits and malformed frames; SQLite storage behaviour; TCP transport handshake and errors; node delivery and receipts.</td></tr>
+  <tr><td class="mono">tests/routing/</td><td class="n">57</td><td>Each baseline's choices; Spray token arithmetic (odd budgets, one token); PRoPHET updates; Phoenix scoring, token conservation, cold start, stale advertisements, credit, eviction plans and ablations; comparators A and B.</td></tr>
+  <tr><td class="mono">tests/simulator/</td><td class="n">161</td><td>Exact transfer timing and boundary cases (finish exactly at closure or expiry), no zero-time multi-hop teleporting, event ordering, finite buffers and evictions, receipts and control charging, scenario/trace validation, trace import, workload knobs, Phoenix in the engine, CLI and the TCP demo.</td></tr>
+  <tr><td class="mono">tests/experiments/</td><td class="n">44</td><td>Metrics, bundles and report HTML (including escaping), evaluation driver statistics, tuning protocol, report generator, figures.</td></tr>
+</table>
+<p>Before any commit, the project's gate is:</p>
+<pre>uv sync --locked &amp;&amp; uv run ruff check . &amp;&amp; uv run ruff format --check . &amp;&amp; uv run pytest -q &amp;&amp; git diff --check</pre>
+
+<!-- ================= 11 ================= -->
+<h2>11. Other folders</h2>
+<table>
+  <tr><th style="width:26%">Path</th><th>Contents</th></tr>
+  <tr><td class="mono">scenarios/*.csv</td><td>Eight tiny traces: two-node direct, three/four-node chains, dual path, hub-and-spoke, narrow bandwidth, repeated contacts, TTL expiry. Each is a test fixture; the three-node chain also drives the TCP demo.</td></tr>
+  <tr><td class="mono">configs/frozen-policies.json</td><td>Output of <span class="mono">tune.py</span>: chosen values, objectives and the labelled policy list passed to <span class="mono">--policies @…</span>.</td></tr>
+  <tr><td class="mono">scripts/demo.sh</td><td>Presentation demo: TCP demo, two hub runs, opens the report. <span class="mono">DEMO_BATCH=1</span> skips pauses.</td></tr>
+  <tr><td class="mono">docs/explainer/</td><td>These PDFs and their sources; <span class="mono">build.py</span> fills the project explainer from evaluation CSVs.</td></tr>
+  <tr><td class="mono">docs/*.md</td><td><span class="mono">interfaces.md</span> (data contracts), <span class="mono">transfer-timing.md</span>, <span class="mono">resource-model.md</span>, <span class="mono">phoenix-method.md</span>, <span class="mono">comparators.md</span>, <span class="mono">tuning.md</span>, <span class="mono">real-trace.md</span>, <span class="mono">results-report.md</span>, plans and audits.</td></tr>
+  <tr><td class="mono">AGENTS.md, README.md</td><td>Project rules and research scope; quick start and commands.</td></tr>
+</table>
+
+<!-- ================= 12 ================= -->
+<h2>12. How to extend the code</h2>
+<h3>Add a routing policy</h3>
+<ol>
+  <li>Create <span class="mono">routing/my_policy.py</span> with a class implementing the five hooks (copy <span class="mono">epidemic.py</span> as a start). Add optional hooks only if needed.</li>
+  <li>Register it in <span class="mono">_POLICY_SPECS</span> in <span class="mono">engine.py</span> with its default parameters; it is then usable by name in the CLI, evaluation and tuning.</li>
+  <li>Add unit tests in <span class="mono">tests/routing/</span> and one engine test in <span class="mono">tests/simulator/</span>; add a display name in <span class="mono">templates/report.html</span>.</li>
+</ol>
+<h3>Add a scenario</h3>
+<p>Add an entry to <span class="mono">SCENARIOS</span> and its contact layout in <span class="mono">build_scenario</span>; state its purpose,
+the bottleneck it creates and its expected invariants; add a test in <span class="mono">test_benchmark_scenarios.py</span>.</p>
+<h3>Add a metric</h3>
+<p>Emit a structured event (or count it in <span class="mono">MetricsCollector</span>) in the engine, derive the value in
+<span class="mono">outcomes.py</span>, and let <span class="mono">evaluate.py</span>/<span class="mono">report.py</span> pick it up. Never compute a
+metric only in the HTML or by parsing log text.</p>
+
+<!-- ================= 13 ================= -->
+<h2>13. What the clean-up removed</h2>
+<p>Before this guide was written, every function, method, class and constant was checked for references across
+<span class="mono">src/</span>, <span class="mono">tests/</span> and <span class="mono">scripts/</span>. Removed (174 lines, commit "Remove code that nothing uses"):</p>
+<table>
+  <tr><th style="width:38%">Removed</th><th>Why</th></tr>
+  <tr><td class="mono">ActiveContact.max_transfer_bytes / remaining_bytes / consume_bytes</td><td>Legacy capacity helpers from before exact transfer timing; the engine never called them. Their three tests went with them.</td></tr>
+  <tr><td class="mono">runner.run_comparative_benchmark</td><td>Old programmatic entry point; the CLI and evaluation driver replaced it and nothing imported it.</td></tr>
+  <tr><td class="mono">MetricsCollector.record_dropped, messages_dropped</td><td>Never called, so the "dropped" count was always 0. Evictions and source rejections are counted separately.</td></tr>
+  <tr><td class="mono">MetricsCollector.export_summary_csv</td><td>Only its own test used it; bundles write CSVs through <span class="mono">results.py</span>.</td></tr>
+  <tr><td class="mono">SimulationRunner.schedule_contact_events</td><td>One-line wrapper used only by tests, which now call <span class="mono">schedule_contacts(load_contact_trace(path))</span>.</td></tr>
+  <tr><td class="mono">TCPTransport.connected_peers, Phoenix _Candidate.relay_benefit</td><td>Never read anywhere.</td></tr>
+  <tr><td class="mono">.DS_Store</td><td>macOS folder metadata committed by accident; now ignored.</td></tr>
+</table>
+<p><b>Kept on purpose:</b> the <span class="mono">core/</span> storage and framing API (<span class="mono">decode_frame</span>,
+<span class="mono">list_pending</span>, <span class="mono">remove_delivered</span>…) is used only by tests today, but it is the documented
+live-node interface (<span class="mono">docs/interfaces.md</span>) planned for live policy integration;
+<span class="mono">register_event_handler</span> is how tests observe the engine; the runner's re-exports keep older imports working.</p>
+
+<!-- ================= APPENDIX ================= -->
+<h2 class="page-break">Appendix A: structured event types</h2>
+<p>Every run's <span class="mono">events.jsonl</span> contains these records (plus <span class="mono">type</span> and <span class="mono">time</span>).
+All metrics, the HTML report and the evaluation are computed from them.</p>
+<table>
+  <tr><th style="width:24%">Event</th><th>Emitted when</th></tr>
+  <tr><td class="mono">created</td><td>A workload message appears at its source.</td></tr>
+  <tr><td class="mono">source_rejected</td><td>The source buffer could not admit a new message (with reason).</td></tr>
+  <tr><td class="mono">contact_up / contact_down</td><td>A link opens / closes (closing records payload and wire bytes).</td></tr>
+  <tr><td class="mono">control_started / _completed / _aborted</td><td>The contact-start exchange begins, finishes (entry counts, bytes) or is cut off.</td></tr>
+  <tr><td class="mono">transfer_started</td><td>A send begins: admission reason, planned evictions, and which decisions were deferred.</td></tr>
+  <tr><td class="mono">transfer_completed / _aborted</td><td>A send finishes (hops, reason, redundant?) or fails (reason, wasted bits).</td></tr>
+  <tr><td class="mono">transfer_rejected</td><td>The receiver refused an offer (duplicate, receipt_known, buffer_full, exceeds_capacity).</td></tr>
+  <tr><td class="mono">evicted</td><td>A stored copy was removed to admit another.</td></tr>
+  <tr><td class="mono">buffer_occupancy</td><td>A buffer changed: used, reserved, capacity, count, cause.</td></tr>
+  <tr><td class="mono">receipt_learned / receipt_purged</td><td>A node learned a delivery / dropped its now-useless copy.</td></tr>
+  <tr><td class="mono">delivered</td><td>First arrival at the destination (delay, hops, priority).</td></tr>
+  <tr><td class="mono">expired</td><td>A message's TTL ended undelivered.</td></tr>
+</table>
+
+<h2>Appendix B: command reference</h2>
+<pre># set up and check
+uv sync --locked
+uv run pytest -q
+uv run ruff check . &amp;&amp; uv run ruff format --check .
+
+# one run, one or many policies, with a browser report
+uv run python -m phoenix.simulator.runner --list-scenarios
+uv run python -m phoenix.simulator.runner --scenario hub_bottleneck --policy @configs/frozen-policies.json \
+    --seed 101 --buffer-bytes 8000 --output-dir results/hub
+
+# paired 20-seed evaluation, tuning, report tables and figures
+uv run python -m phoenix.experiments.tune --output-dir results/tuning --frozen-file configs/frozen-policies.json
+uv run python -m phoenix.experiments.evaluate --scenario hub_bottleneck --seeds 101-120 \
+    --buffer-bytes 8000 --policies @configs/frozen-policies.json --output-dir results/eval/main
+uv run python -m phoenix.experiments.report results/eval/main --doc docs/results-report.md
+uv run python -m phoenix.experiments.figures results/eval/main --output-dir results/figures/main
+
+# measured trace, live demos, PDFs
+uv run python -m phoenix.simulator.trace_import --help
+uv run python -m phoenix.simulator.tcp_demo
+scripts/demo.sh
+uv run python docs/explainer/build.py</pre>
+</body>
+</html>

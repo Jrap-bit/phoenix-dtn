@@ -342,6 +342,18 @@ def test_phoenix_keeps_a_copy_its_own_direct_history_rates_higher_than_the_peer(
     assert policy.select_transfers(local(message()), stronger, capacity=1, now=1.0)
 
 
+def test_phoenix_ages_a_peer_snapshot_like_its_own_estimate():
+    # Regression: the peer's snapshot only got the freshness discount F while the local estimate
+    # decayed by gamma, so 100 s into a contact an old snapshot (0.9 * F = 0.39) outranked the
+    # node's own estimate (0.75 * 0.98**100 = 0.099). Aged consistently it is 0.9 * 0.98**100 * F.
+    policy = PhoenixRouting()
+    policy.on_contact_up(LocalState("A", ()), PeerSummary("C", advertised_at=60.0), 60.0)
+    old_snapshot = informed_peer(destination_probability=0.9, advertised_at=60.0)
+    assert policy.select_transfers(local(message()), old_snapshot, capacity=1, now=160.0) == []
+    fresh_snapshot = informed_peer(destination_probability=0.9, advertised_at=160.0)
+    assert policy.select_transfers(local(message()), fresh_snapshot, capacity=1, now=160.0)
+
+
 def test_phoenix_never_estimates_or_advertises_itself():
     policy = PhoenixRouting()
     policy.on_contact_up(LocalState("A", ()), PeerSummary("B", advertised_at=0.0), 0.0)

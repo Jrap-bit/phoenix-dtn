@@ -66,12 +66,15 @@ Revalidate this list against code; do not treat it as a permanent implementation
   with scripted A-to-B-to-C choices; policies are not automatically selecting live transfers.
 - The scenario/report starter adds five 10-20-node experiments, explicit workload CSV replay,
   structured observations, offline diagnostics, CSV/JSON artifacts and a standalone HTML report.
-- Adaptive Phoenix, live policy integration, realistic local receipt propagation, simulator
-  eviction and credible fairness measurements remain Milestone 2 work until implemented.
+- Implemented since: finite buffers with eviction, node-local receipts and a charged control
+  exchange (`docs/resource-model.md`); Phoenix and its four ablations (`routing/phoenix.py`,
+  `docs/phoenix-method.md`); priority-aware comparators (`docs/comparators.md`); the paired
+  multi-seed evaluation, tuning, figures and report tools (`experiments/`); a measured trace
+  (`docs/real-trace.md`). Live TCP policy integration remains future work.
 
 Current simulator limitations must stay visible in every report until actually fixed:
 
-1. Transfer timing is corrected under `milestone_2_transfer_timing_v1`; see
+1. Transfer timing is corrected (model `milestone_2_resource_model_v1`); see
    `docs/transfer-timing.md`. Each pair shares one half-duplex rate; different pairs are independent,
    including at a shared node. This does not model radio interference.
 2. Buffers are finite only when `--buffer-bytes` is set (default unlimited); baselines reject
@@ -110,8 +113,8 @@ Current simulator limitations must stay visible in every report until actually f
 ### A1. Contact execution and timing
 
 Implemented 14 November 2026; preserve the contract and regressions in `docs/transfer-timing.md`.
-A2/A3 remain unimplemented. The requirements below explain the invariants, not authorization
-to rebuild the engine or claim all of Phase A complete.
+A2/A3 were implemented 23 November 2026 (`docs/resource-model.md`). The requirements below
+explain the invariants, not authorization to rebuild the engine.
 
 Replace accumulated-past-capacity-at-an-event execution with transfer-start and transfer-complete
 events. A newly created message cannot use link time that elapsed before it existed. With payload
@@ -337,9 +340,11 @@ results/<name>/workload.csv --end-time 900 --policy all --output-dir results/<na
 Quotes/paths must be adjusted for spaces. An explicit workload controls its own seed values;
 the CLI generation seed is not authoritative for imported workload rows.
 
-Future CLI features such as `--policy phoenix`, sweep configs, ablation flags, buffer limits or
-confidence-interval reports are targets until implemented; never paste nonexistent commands as
-working instructions. `--policy all` currently means the four existing baseline policies.
+`--policy phoenix`, the ablation and comparator policy names, `--buffer-bytes`,
+`--buffer-policy`, sweeps and bootstrap-interval reports are implemented; see `--help` and
+`docs/results-report.md` §8. Never paste nonexistent commands as working instructions.
+`--policy all` in the single-run CLI means the four classic baselines; it also takes a
+comma-separated `label=name:key=value` list or `@configs/frozen-policies.json`.
 
 ## 10. Module boundaries and likely changes
 
