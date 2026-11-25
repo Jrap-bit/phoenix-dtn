@@ -231,7 +231,7 @@ def render(eval_dir: Path, sweep_dirs: list[Path]) -> dict[str, str]:
 
 
 _MARKER = re.compile(
-    r"(<!-- BEGIN GENERATED: (?P<name>[\w.-]+) -->\n)(?P<body>.*?)(\n<!-- END GENERATED: (?P=name) -->)",
+    r"(<!-- BEGIN GENERATED: (?P<name>[\w.-]+) -->\n)(?P<body>.*?)(<!-- END GENERATED: (?P=name) -->)",
     re.DOTALL,
 )
 
@@ -245,7 +245,7 @@ def fill_document(document: str, sections: dict[str, str]) -> tuple[str, list[st
         if name not in sections:
             missing.append(name)
             return match.group(0)
-        return f"{match.group(1)}{sections[name]}{match.group(4)}"
+        return f"{match.group(1)}{sections[name]}\n{match.group(4)}"
 
     return _MARKER.sub(replace, document), missing
 

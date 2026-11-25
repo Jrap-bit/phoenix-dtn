@@ -78,3 +78,11 @@ def test_fill_document_replaces_known_blocks_and_reports_unknown(tmp_path):
     assert "keep" in text and missing == ["nope"]
     # Idempotent: filling again gives the same text.
     assert report.fill_document(text, {"setup": "| new |"})[0] == text
+
+
+def test_fill_document_fills_a_freshly_created_empty_block():
+    doc = "<!-- BEGIN GENERATED: setup -->\n<!-- END GENERATED: setup -->\n"
+    text, missing = report.fill_document(doc, {"setup": "| new |"})
+    assert text == "<!-- BEGIN GENERATED: setup -->\n| new |\n<!-- END GENERATED: setup -->\n"
+    assert missing == []
+    assert report.fill_document(text, {"setup": "| new |"})[0] == text
