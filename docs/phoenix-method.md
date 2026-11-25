@@ -23,9 +23,11 @@ Phoenix maintains a PRoPHET-style local encounter estimate `P(a,b)`:
 A node never keeps or advertises an estimate for itself: a peer's advertised `P(b,a)` is skipped
 in the transitive update.
 
-The local route score is the aged `P(a,c)`; a peer's route score is its advertised (equally aged)
-`P(b,c)` multiplied by `F`. Both sides are therefore on the same scale. Only the peer side carries
-the staleness factor, because only the peer's value is a snapshot that can be out of date.
+The local route score is the aged `P(a,c)`. A peer's route score is its advertised `P(b,c)`,
+aged by `gamma` from `advertised_at` to now exactly like a local estimate, then multiplied by `F`:
+`P(b,c) * gamma^(age / aging_interval) * F`. Both sides are therefore on the same scale. Only the
+peer side carries the staleness factor, because only the peer's value is a snapshot that can be
+out of date. The transitive update uses the same aged `P(b,c)`.
 A relay is eligible only when its score is above
 the configured minimum and exceeds the local score by `relay_margin`. Direct destination delivery
 is always eligible. At cold start, no unknown relay is trusted; a fresh positive advertisement is
@@ -130,7 +132,7 @@ comparison uses `phoenix_shared_eviction` or a baseline with `--buffer-policy ev
 Phoenix also applies its eviction rule when its own source buffer is full, so it can evict an
 older lower-utility copy to admit a newly created urgent message.
 
-## Revision note (26 November 2026)
+## Revision note (25 November 2026)
 
 Two defects found in the integration review were fixed:
 
@@ -146,3 +148,14 @@ Effect on default Phoenix, 20 paired seeds, 8 KB buffers: urgent and normal on-t
 change by at most 0.01. Low priority in `community_ferry` rises from 0.67 to 0.71. Control bytes
 per delivery fall 3–8% (for example, `partitioned` 1,839 → 1,697). Earlier Phoenix numbers
 were produced with the defective version.
+
+## Second revision note (25 November 2026)
+
+Found in review after the first re-run. The peer's snapshot was multiplied by `F` but not
+aged by `gamma` after `advertised_at`, while the local estimate kept decaying. Because `F`
+(time constant 120 s) decays more slowly than `gamma = 0.98` per second (about 50 s), an old
+snapshot gained on the local estimate during long contacts: in one recorded transfer the peer
+scored 0.411 where consistent aging gives 0.122, below the node's own 0.265. The snapshot is
+now aged like a local estimate before `F` is applied. Before the fix, 0–4% of relay-eligible
+checks per synthetic scenario were eligible only because of this (5 seeds each); the hub
+scenario (1.5 s contacts) was unaffected. Results in `docs/results-report.md` were re-run.

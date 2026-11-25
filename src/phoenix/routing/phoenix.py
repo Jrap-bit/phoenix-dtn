@@ -160,16 +160,26 @@ class PhoenixRouting(RoutingPolicy):
         age = max(0.0, now - peer.advertised_at)
         return exp(-age / self.config.stale_advertisement_tau)
 
+    def _peer_estimate(self, peer: PeerSummary, destination: str, now: float) -> float:
+        """The peer's advertised P(b,c), aged by gamma from `advertised_at` to `now`.
+
+        The snapshot was aged up to `advertised_at`; without this it would stop decaying while
+        local estimates keep decaying, and an old snapshot would outrank a fresher own estimate.
+        """
+        advertised = (peer.predictability or {}).get(destination, 0.0)
+        if not 0.0 <= advertised <= 1.0 or peer.advertised_at is None:
+            return 0.0
+        intervals = int(max(0.0, now - peer.advertised_at) / self.config.aging_interval)
+        return advertised * self.config.gamma**intervals
+
     def _transitivity_update(self, peer: PeerSummary, now: float) -> None:
         freshness = self._advertisement_freshness(peer, now)
         peer_to_me = self._effective_predictability(peer.peer_id, now)
         if freshness <= 0.0 or peer_to_me <= 0.0:
             return
-        for destination, advertised_probability in (peer.predictability or {}).items():
-            if (
-                destination in (peer.peer_id, self._node_id)
-                or not 0.0 <= advertised_probability <= 1.0
-            ):
+        for destination in peer.predictability or {}:
+            advertised_probability = self._peer_estimate(peer, destination, now)
+            if destination in (peer.peer_id, self._node_id) or advertised_probability <= 0.0:
                 continue
             current = self.get_predictability(destination)
             increment = (
@@ -180,17 +190,14 @@ class PhoenixRouting(RoutingPolicy):
             self.predictability[destination] = min(1.0, current + increment)
 
     def _local_route_score(self, destination: str, now: float) -> float:
-        # Same scale as the peer's advertised (aged) estimate, so neither side is discounted
-        # alone; only the peer side carries snapshot staleness (see _peer_route_score).
+        # Same scale as the peer's estimate, which is aged by gamma to `now` as well; only the
+        # peer side additionally carries the snapshot-staleness discount F.
         return self._effective_predictability(destination, now)
 
     def _peer_route_score(self, peer: PeerSummary, destination: str, now: float) -> float:
-        if peer.predictability is None:
-            return 0.0
-        advertised = peer.predictability.get(destination, 0.0)
-        if not 0.0 <= advertised <= 1.0:
-            return 0.0
-        return advertised * self._advertisement_freshness(peer, now)
+        return self._peer_estimate(peer, destination, now) * self._advertisement_freshness(
+            peer, now
+        )
 
     def _route_benefit(self, message: MessageView, peer: PeerSummary, now: float) -> float | None:
         tokens = self._tokens.get(message.message_id, message.copy_tokens)
