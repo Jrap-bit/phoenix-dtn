@@ -20,6 +20,8 @@ from phoenix.routing import (
     LocalState,
     MessageView,
     PeerSummary,
+    PhoenixConfig,
+    PhoenixRouting,
     ProphetRouting,
     RoutingPolicy,
     SprayAndWait,
@@ -46,6 +48,8 @@ MODEL_VERSION = "milestone_2_resource_model_v1"
 
 __all__ = [
     "MODEL_VERSION",
+    "PHOENIX_VARIANTS",
+    "SUPPORTED_POLICIES",
     "AdmissionPlan",
     "SimulationEvent",
     "SimulationReceipt",
@@ -78,23 +82,43 @@ class AdmissionPlan:
     victims: tuple[str, ...] = ()
 
 
+# Phoenix and its one-component-off ablations (docs/phoenix-method.md). Each ablation is a
+# separately named configuration so results can never silently mix variants.
+PHOENIX_VARIANTS: dict[str, PhoenixConfig] = {
+    "phoenix": PhoenixConfig(),
+    "phoenix_no_relay_estimates": PhoenixConfig(use_relay_estimates=False),
+    "phoenix_fixed_copies": PhoenixConfig(use_adaptive_source_copies=False),
+    "phoenix_no_fairness_credit": PhoenixConfig(use_fairness_credit=False),
+    "phoenix_shared_eviction": PhoenixConfig(use_joint_eviction=False),
+}
+
+_POLICY_FACTORIES: dict[str, Callable[[], RoutingPolicy]] = {
+    "direct": DirectDelivery,
+    "epidemic": EpidemicRouting,
+    "spray_wait": SprayAndWait,
+    "prophet": ProphetRouting,
+    **{
+        name: (lambda config=config: PhoenixRouting(config=config))
+        for name, config in PHOENIX_VARIANTS.items()
+    },
+}
+_POLICY_ALIASES = {
+    "direct_delivery": "direct",
+    "epidemic_routing": "epidemic",
+    "spray_and_wait": "spray_wait",
+    "prophet_routing": "prophet",
+}
+SUPPORTED_POLICIES = tuple(_POLICY_FACTORIES)
+
+
 def create_routing_policy(name: str) -> RoutingPolicy:
     key = name.lower().replace("-", "_")
-    factories = {
-        "direct": DirectDelivery,
-        "direct_delivery": DirectDelivery,
-        "epidemic": EpidemicRouting,
-        "epidemic_routing": EpidemicRouting,
-        "spray_wait": SprayAndWait,
-        "spray_and_wait": SprayAndWait,
-        "prophet": ProphetRouting,
-        "prophet_routing": ProphetRouting,
-    }
+    key = _POLICY_ALIASES.get(key, key)
     try:
-        return factories[key]()
+        return _POLICY_FACTORIES[key]()
     except KeyError as exc:
         raise ValueError(
-            f"Unknown routing policy: '{name}'. Supported: direct, epidemic, spray_wait, prophet"
+            f"Unknown routing policy: '{name}'. Supported: {', '.join(SUPPORTED_POLICIES)}"
         ) from exc
 
 

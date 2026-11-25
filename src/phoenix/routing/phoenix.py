@@ -174,9 +174,7 @@ class PhoenixRouting(RoutingPolicy):
 
     def _direct_update(self, peer_id: str, now: float) -> None:
         old = self.get_predictability(peer_id)
-        self.predictability[peer_id] = min(
-            1.0, old + (1.0 - old) * self.config.p_init
-        )
+        self.predictability[peer_id] = min(1.0, old + (1.0 - old) * self.config.p_init)
         self._record_evidence(peer_id, 1.0, now)
 
     def _advertisement_freshness(self, peer: PeerSummary, now: float) -> float:
@@ -195,11 +193,7 @@ class PhoenixRouting(RoutingPolicy):
                 continue
             current = self.get_predictability(destination)
             increment = (
-                (1.0 - current)
-                * peer_to_me
-                * advertised_probability
-                * self.config.beta
-                * freshness
+                (1.0 - current) * peer_to_me * advertised_probability * self.config.beta * freshness
             )
             if increment <= 0.0:
                 continue
@@ -270,10 +264,9 @@ class PhoenixRouting(RoutingPolicy):
             else 0.0
         )
         byte_cost = sqrt(max(1, message.payload_size) / self.config.byte_cost_reference)
-        score = (
-            urgency * (0.5 + 0.5 * benefit)
-            + credit * self.config.normal_credit_weight
-        ) / max(byte_cost, 1e-12)
+        score = (urgency * (0.5 + 0.5 * benefit) + credit * self.config.normal_credit_weight) / max(
+            byte_cost, 1e-12
+        )
         return _Candidate(message, benefit, urgency, score, tokens, retained, sent, reason)
 
     def initial_copy_tokens(self, message: MessageView, now: float) -> int:
@@ -411,7 +404,11 @@ class PhoenixRouting(RoutingPolicy):
         incoming_utility = self._admission_utility(incoming, now)
         if not self.config.use_joint_eviction:
             lower_priority = sorted(
-                (message for message in local_state.messages if message.priority < incoming.priority),
+                (
+                    message
+                    for message in local_state.messages
+                    if message.priority < incoming.priority
+                ),
                 key=lambda message: (message.priority, message.expires_at, message.message_id),
             )
             selected: list[str] = []

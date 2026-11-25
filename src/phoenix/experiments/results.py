@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from phoenix.simulator.diagnostics import contact_windows
-from phoenix.simulator.engine import MODEL_VERSION
+from phoenix.simulator.engine import MODEL_VERSION, PHOENIX_VARIANTS
 from phoenix.simulator.scenarios import PreparedScenario
 from phoenix.simulator.workload import WORKLOAD_FIELDS, WorkloadItem
 
@@ -226,6 +226,12 @@ def export_bundle(
         "policy_configuration": {
             "spray_wait": {"initial_tokens": 4},
             "prophet": {"p_init": 0.75, "beta": 0.25, "gamma": 0.98, "aging_interval_seconds": 1.0},
+            # Exact Phoenix parameters for every variant in this bundle (method: phoenix-method.md).
+            **{
+                run["policy"]: asdict(PHOENIX_VARIANTS[key])
+                for run in runs
+                if (key := run["policy"].lower().replace("-", "_")) in PHOENIX_VARIANTS
+            },
         },
     }
     windows = [asdict(window) for window in contact_windows(scenario.contacts)]
