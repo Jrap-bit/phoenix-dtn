@@ -204,16 +204,16 @@ def test_driver_writes_paired_artifacts_that_reconcile_with_run_bundles(tmp_path
     paired = _read_csv(scenario_dir / "paired.csv")
     comparators = {row["comparator"] for row in paired}
     assert comparators == set(evaluate.BASELINE_POLICIES) - {"direct"}
-    assert "Paired difference (direct − comparator)" in capsys.readouterr().out
+    assert "Paired difference (direct - comparator)" in capsys.readouterr().out
 
 
 def test_driver_records_failed_runs_instead_of_dropping_them(tmp_path, monkeypatch):
     real = evaluate.run_outcomes
 
-    def flaky(run):
+    def flaky(run, **kwargs):
         if run["policy"] == "epidemic":
             raise RuntimeError("synthetic accounting failure")
-        return real(run)
+        return real(run, **kwargs)
 
     monkeypatch.setattr(evaluate, "run_outcomes", flaky)
     code = evaluate.main(
@@ -257,3 +257,129 @@ def test_driver_rejects_unknown_policy_and_focus(tmp_path):
                 str(tmp_path),
             ]
         )
+
+
+def test_run_outcomes_splits_on_time_ratio_by_creation_phase():
+    messages = [
+        _message("u1", 2, "delivered", delay=5.0, created=100.0),
+        _message("u2", 2, "expired", created=500.0),
+        _message("n1", 1, "delivered", delay=5.0, created=450.0),
+    ]
+    row = run_outcomes(_run(messages), split_time=450.0)
+    assert row["before_change_offered"] == 1
+    assert row["before_change_urgent_on_time_ratio"] == 1.0
+    assert row["before_change_normal_on_time_ratio"] is None
+    # A message created exactly at the change belongs to the after phase.
+    assert row["after_change_normal_on_time_ratio"] == 1.0
+    assert row["after_change_urgent_on_time_ratio"] == 0.0
+    assert "after_change_offered" not in run_outcomes(_run(messages))
+
+
+def test_run_outcomes_splits_rejections_by_engine_reason_and_reconciles():
+    messages = [_message("u1", 2, "expired")]
+    events = [
+        {"type": "transfer_rejected", "reason": "buffer_full"},
+        {"type": "transfer_rejected", "reason": "duplicate"},
+        {"type": "transfer_rejected", "reason": "buffer_full"},
+        {"type": "transfer_completed"},
+    ]
+    run = {**_run(messages, rejected_transfers=3), "events": events}
+    row = run_outcomes(run)
+    assert row["rejected_buffer_full"] == 2
+    assert row["rejected_duplicate"] == 1
+    assert row["rejected_receipt_known"] == 0  # a measured zero, not N/A
+    with pytest.raises(ValueError, match="transfer_rejected events"):
+        run_outcomes({**run, "summary": {**run["summary"], "rejected_transfers": 5}})
+
+
+def test_parse_sweep_types_values_and_rejects_bad_input():
+    assert evaluate.parse_sweep("buffer_bytes=unlimited,8000") == ("buffer_bytes", [None, 8000])
+    assert evaluate.parse_sweep("urgent-share=0.1,0.5") == ("urgent_share", [0.1, 0.5])
+    for bad in ("buffer_bytes", "colour=red", "buffer_bytes=", "workload_count=5,5"):
+        with pytest.raises(ValueError):
+            evaluate.parse_sweep(bad)
+
+
+def test_sweep_runs_each_value_separately_and_joins_summaries(tmp_path):
+    code = evaluate.main(
+        [
+            "--scenario",
+            "partitioned",
+            "--seeds",
+            "1-2",
+            "--workload-count",
+            "12",
+            "--policies",
+            "direct,epidemic",
+            "--sweep",
+            "buffer_bytes=unlimited,2000",
+            "--resamples",
+            "100",
+            "--output-dir",
+            str(tmp_path),
+        ]
+    )
+    assert code == 0
+    base = tmp_path / "partitioned"
+    assert (base / "buffer_bytes-unlimited" / "manifest.json").exists()
+    manifest = json.loads((base / "buffer_bytes-2000" / "manifest.json").read_text("utf-8"))
+    assert manifest["setting"]["buffer_bytes"] == 2000
+    sweep = _read_csv(base / "sweep.csv")
+    assert {row["value"] for row in sweep} == {"unlimited", "2000"}
+    assert {row["factor"] for row in sweep} == {"buffer_bytes"}
+    summary = next(
+        r
+        for r in _read_csv(base / "buffer_bytes-2000" / "summary.csv")
+        if r["policy"] == "direct" and r["metric"] == "on_time_ratio"
+    )
+    assert summary["ci95_low"] != "" and float(summary["ci95_low"]) <= float(summary["mean"])
+
+
+def test_changing_contacts_reports_phase_metrics_and_replay_flags(tmp_path):
+    code = evaluate.main(
+        [
+            "--scenario",
+            "changing_contacts",
+            "--seeds",
+            "1-2",
+            "--workload-count",
+            "20",
+            "--policies",
+            "epidemic,prophet",
+            "--change-time",
+            "300",
+            "--resamples",
+            "100",
+            "--output-dir",
+            str(tmp_path),
+        ]
+    )
+    assert code == 0
+    manifest = json.loads((tmp_path / "changing_contacts" / "manifest.json").read_text("utf-8"))
+    assert manifest["inputs"][0]["phase_change_time"] == 300.0
+    assert all("--change-time 300.0" in c for c in manifest["inputs"][0]["replay_commands"])
+    paired = _read_csv(tmp_path / "changing_contacts" / "paired.csv")
+    assert "after_change_urgent_on_time_ratio" in {row["metric"] for row in paired}
+
+
+def test_driver_rejects_invalid_knob_combinations_before_running(tmp_path):
+    with pytest.raises(SystemExit):
+        evaluate.main(
+            ["--scenario", "hub_bottleneck", "--change-time", "300", "--output-dir", str(tmp_path)]
+        )
+    with pytest.raises(SystemExit):
+        evaluate.main(
+            ["--scenario", "hub_bottleneck", "--urgent-share", "1.5", "--output-dir", str(tmp_path)]
+        )
+    with pytest.raises(SystemExit):
+        evaluate.main(
+            [
+                "--scenario",
+                "hub_bottleneck",
+                "--sweep",
+                "control_model=compact,teleport",
+                "--output-dir",
+                str(tmp_path),
+            ]
+        )
+    assert not any(tmp_path.iterdir())

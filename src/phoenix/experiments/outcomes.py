@@ -19,6 +19,8 @@ import math
 from typing import Any
 
 PRIORITY_CLASSES: dict[int, str] = {0: "low", 1: "normal", 2: "urgent"}
+# Admission-refusal reasons the engine emits on ``transfer_rejected`` events (engine.py).
+REJECTION_REASONS = ("buffer_full", "duplicate", "exceeds_capacity", "receipt_known")
 
 
 def percentile(sorted_values: list[float], fraction: float) -> float | None:
@@ -69,10 +71,34 @@ def _is_on_time(message: dict) -> bool:
     return message["delivered_at"] is not None and message["delivered_at"] < message["expires_at"]
 
 
-def run_outcomes(run: dict) -> dict[str, Any]:
+def _phase_ratios(messages: list[dict], split_time: float) -> dict[str, Any]:
+    """On-time ratios for messages created before versus at/after a contact-pattern change.
+
+    Phases are assigned by creation time. A message created just before the change may still be
+    carried after it; the phase states when the traffic was offered, not where it travelled.
+    """
+    row: dict[str, Any] = {}
+    for phase, selected in (
+        ("before_change", [m for m in messages if m["creation_time"] < split_time]),
+        ("after_change", [m for m in messages if m["creation_time"] >= split_time]),
+    ):
+        for prefix, subset in (
+            ("", selected),
+            ("urgent_", [m for m in selected if m["priority"] == 2]),
+            ("normal_", [m for m in selected if m["priority"] == 1]),
+        ):
+            on_time = sum(m["status"] == "delivered" and _is_on_time(m) for m in subset)
+            row[f"{phase}_{prefix}offered"] = len(subset)
+            row[f"{phase}_{prefix}on_time_ratio"] = _ratio(on_time, len(subset))
+    return row
+
+
+def run_outcomes(run: dict, *, split_time: float | None = None) -> dict[str, Any]:
     """Flat metric row for one policy run (one seed, one setting).
 
     ``run`` is the dictionary returned by ``phoenix.experiments.results.build_policy_result``.
+    With ``split_time`` (e.g. the ``changing_contacts`` switch), before/after-change on-time
+    ratios are added for RQ4.
     Raises ``ValueError`` if the per-message records disagree with the engine summary, so an
     accounting inconsistency surfaces as a recorded failure rather than a silent number.
     """
@@ -117,4 +143,22 @@ def run_outcomes(run: dict) -> dict[str, Any]:
             "peak_buffer_bytes": summary["peak_buffer_bytes"],
         }
     )
+    # ``transfers_rejected`` counts every refusal, including "receiver already has it"; split it
+    # by the engine's structured reason so buffer pressure is not confused with duplicates.
+    # Known engine admission-refusal reasons always appear (0 is a measured zero, not N/A).
+    reasons: dict[str, int] = {reason: 0 for reason in REJECTION_REASONS}
+    for event in run.get("events", ()):
+        if event.get("type") == "transfer_rejected":
+            reason = str(event.get("reason", "unknown"))
+            reasons[reason] = reasons.get(reason, 0) + 1
+    if run.get("events") is not None and sum(reasons.values()) != row["transfers_rejected"]:
+        raise ValueError(
+            f"{run['policy']}: {sum(reasons.values())} transfer_rejected events but the engine "
+            f"summary counts {row['transfers_rejected']} rejected transfers."
+        )
+    if run.get("events") is not None:
+        for reason in sorted(reasons):
+            row[f"rejected_{reason}"] = reasons[reason]
+    if split_time is not None:
+        row.update(_phase_ratios(messages, split_time))
     return row

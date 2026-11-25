@@ -4,7 +4,9 @@ These are synthetic contact models, not measurements of physical movement or rad
 Contact windows are fixed by the scenario; the seed controls only its message workload.
 """
 
+import math
 import random
+from collections.abc import Callable
 from dataclasses import dataclass
 from itertools import combinations
 
@@ -63,16 +65,134 @@ class PreparedScenario:
     workload: tuple[WorkloadItem, ...]
     end_time: float
     seed: int | None
+    # Time at which the contact pattern deliberately changes (changing_contacts), else None.
+    phase_change_time: float | None = None
 
 
-def build_scenario(name: str, *, seed: int = 42, count: int | None = None) -> PreparedScenario:
+# Default low:normal:urgent class mix of generated traffic.
+DEFAULT_CLASS_WEIGHTS = (2.0, 5.0, 3.0)
+DEFAULT_TTLS = {0: 600.0, 1: 360.0, 2: 180.0}
+DEFAULT_CHANGE_TIME = 450.0
+
+
+@dataclass(frozen=True)
+class WorkloadOptions:
+    """Experiment knobs for generated traffic. Defaults reproduce the original workloads exactly.
+
+    ``urgent_share`` replaces the default 2:5:3 mix with the given urgent fraction; the remainder
+    keeps the 2:5 low:normal ratio. A burst adds ``burst_count`` extra urgent messages created
+    uniformly within ``[burst_start, burst_start + burst_duration]``, drawn from an independent
+    random stream so the steady background traffic is identical with and without the burst.
+    """
+
+    urgent_share: float | None = None
+    burst_count: int = 0
+    burst_start: float = 300.0
+    burst_duration: float = 30.0
+
+    def __post_init__(self) -> None:
+        if self.urgent_share is not None and not 0.0 <= self.urgent_share <= 1.0:
+            raise ValueError("Urgent share must be within [0, 1].")
+        if self.burst_count < 0:
+            raise ValueError("Burst count must not be negative.")
+        if not math.isfinite(self.burst_start) or self.burst_start < 0:
+            raise ValueError("Burst start must be a non-negative finite time.")
+        if not math.isfinite(self.burst_duration) or self.burst_duration <= 0:
+            raise ValueError("Burst duration must be positive.")
+
+    def class_weights(self) -> tuple[float, float, float]:
+        if self.urgent_share is None:
+            return DEFAULT_CLASS_WEIGHTS
+        rest = 1.0 - self.urgent_share
+        low, normal, _ = DEFAULT_CLASS_WEIGHTS
+        return (rest * low / (low + normal), rest * normal / (low + normal), self.urgent_share)
+
+
+def _generate_messages(
+    rng: random.Random,
+    count: int,
+    pick_endpoints: Callable[[random.Random, int], tuple[str, str]],
+    sizes: tuple[int, ...],
+    seed: int,
+    *,
+    window: tuple[float, float],
+    weights: tuple[float, float, float],
+    ttls: dict[int, float],
+    id_prefix: str = "msg",
+    fixed_priority: int | None = None,
+) -> list[WorkloadItem]:
+    """Draw messages in a fixed order of random calls, so defaults stay reproducible."""
+    items = []
+    for i in range(count):
+        src, dst = pick_endpoints(rng, i)
+        priority = (
+            rng.choices((0, 1, 2), weights=weights)[0] if fixed_priority is None else fixed_priority
+        )
+        creation = round(rng.uniform(*window), 2)
+        size = rng.choice(sizes)
+        items.append(
+            WorkloadItem(
+                workload_id=f"{id_prefix}-{i + 1:05d}",
+                source_id=src,
+                destination_id=dst,
+                creation_time=creation,
+                ttl_seconds=ttls[priority],
+                payload_size=size,
+                priority=priority,
+                seed=seed,
+            )
+        )
+    return items
+
+
+def _with_burst(
+    items: list[WorkloadItem],
+    options: WorkloadOptions,
+    pick_endpoints: Callable[[random.Random, int], tuple[str, str]],
+    sizes: tuple[int, ...],
+    seed: int,
+    ttls: dict[int, float],
+) -> list[WorkloadItem]:
+    if options.burst_count:
+        burst_rng = random.Random(f"phoenix-urgent-burst:{seed}")
+        items = items + _generate_messages(
+            burst_rng,
+            options.burst_count,
+            pick_endpoints,
+            sizes,
+            seed,
+            window=(options.burst_start, options.burst_start + options.burst_duration),
+            weights=DEFAULT_CLASS_WEIGHTS,
+            ttls=ttls,
+            id_prefix="burst",
+            fixed_priority=2,
+        )
+    return sorted(items, key=lambda item: (item.creation_time, item.workload_id))
+
+
+def build_scenario(
+    name: str,
+    *,
+    seed: int = 42,
+    count: int | None = None,
+    options: WorkloadOptions | None = None,
+    change_time: float | None = None,
+) -> PreparedScenario:
     """Generate fixed contact windows and a seeded, mixed-class workload."""
     if name not in SCENARIOS:
         raise ValueError(f"Unknown scenario {name!r}. Choose from: {', '.join(SCENARIOS)}")
     info = SCENARIOS[name]
+    options = options or WorkloadOptions()
     message_count = info.default_count if count is None else count
     if message_count <= 0:
         raise ValueError("Message count must be positive.")
+    if change_time is not None and name != "changing_contacts":
+        raise ValueError("A contact change time applies only to changing_contacts.")
+    switch_at = DEFAULT_CHANGE_TIME if change_time is None else change_time
+    if name == "changing_contacts" and not 0 < switch_at < info.duration:
+        raise ValueError(f"Contact change time must be within (0, {info.duration}).")
+    if options.burst_count and options.burst_start + options.burst_duration > info.duration:
+        raise ValueError("The urgent burst must end before the scenario horizon.")
     windows: list[tuple[float, float, str, str, int]] = []
 
     def contact(start: float, length: float, a: str, b: str, bps: int = 128_000) -> None:
@@ -101,10 +221,9 @@ def build_scenario(name: str, *, seed: int = 42, count: int | None = None) -> Pr
         groups = [leaves]
         for cycle in range(20):
             base = cycle * 45.0
+            changed = name == "changing_contacts" and base >= switch_at
             for i, leaf in enumerate(leaves):
-                hub = (
-                    "new-relay" if name == "changing_contacts" and cycle >= 10 and i >= 5 else "hub"
-                )
+                hub = "new-relay" if changed and i >= 5 else "hub"
                 contact(
                     base + i * 2,
                     1.5 if name == "hub_bottleneck" else 5,
@@ -112,9 +231,51 @@ def build_scenario(name: str, *, seed: int = 42, count: int | None = None) -> Pr
                     hub,
                     8_000 if name == "hub_bottleneck" else 64_000,
                 )
-            if name == "changing_contacts" and cycle >= 10:
+            if changed:
                 contact(base + 30, 5, "hub", "new-relay", 32_000)
 
+    events = _contact_events(windows)
+
+    def pick_endpoints(rng: random.Random, i: int) -> tuple[str, str]:
+        if name == "partitioned":
+            group = i % 2
+            src = rng.choice(groups[group])
+            dst = rng.choice(
+                groups[1 - group] if i % 4 < 2 else [n for n in groups[group] if n != src]
+            )
+            return src, dst
+        # Endpoints are application nodes; ferries/gateways may carry other nodes' traffic.
+        endpoints = [node for group in groups for node in group]
+        src, dst = rng.sample(endpoints, 2)
+        return src, dst
+
+    # A hub contact carries 1,500 bytes, so 4,096-byte payloads could never cross it.
+    sizes = (256, 512, 1024) if name == "hub_bottleneck" else (256, 512, 1024, 4096)
+    # A warm-up precedes offered traffic; a drain period follows the generation window.
+    workload = _generate_messages(
+        random.Random(seed),
+        message_count,
+        pick_endpoints,
+        sizes,
+        seed,
+        window=(120, 650),
+        weights=options.class_weights(),
+        ttls=DEFAULT_TTLS,
+    )
+    workload = _with_burst(workload, options, pick_endpoints, sizes, seed, DEFAULT_TTLS)
+    return PreparedScenario(
+        name,
+        info.title,
+        info.description,
+        tuple(events),
+        tuple(workload),
+        info.duration,
+        seed,
+        switch_at if name == "changing_contacts" else None,
+    )
+
+
+def _contact_events(windows: list[tuple[float, float, str, str, int]]) -> list[ContactEvent]:
     events = []
     for i, (start, end, a, b, bps) in enumerate(sorted(windows), start=1):
         events += [
@@ -122,38 +283,65 @@ def build_scenario(name: str, *, seed: int = 42, count: int | None = None) -> Pr
             ContactEvent(f"contact-{i:05d}-down", ContactEventType.CONTACT_DOWN, end, a, b, bps),
         ]
     events.sort(key=lambda event: (event.time, event.event_id))
-    rng = random.Random(seed)
-    workload = []
-    for i in range(message_count):
-        if name == "partitioned":
-            group = i % 2
-            src = rng.choice(groups[group])
-            dst = rng.choice(
-                groups[1 - group] if i % 4 < 2 else [n for n in groups[group] if n != src]
-            )
-        else:
-            # Endpoints are application nodes; ferries/gateways may carry other nodes' traffic.
-            endpoints = [node for group in groups for node in group]
-            src, dst = rng.sample(endpoints, 2)
-        priority = rng.choices((0, 1, 2), weights=(2, 5, 3))[0]
-        # A warm-up precedes offered traffic; a drain period follows the generation window.
-        creation = round(rng.uniform(120, 650), 2)
-        # A hub contact carries 1,500 bytes, so 4,096-byte payloads could never cross it.
-        sizes = (256, 512, 1024) if name == "hub_bottleneck" else (256, 512, 1024, 4096)
-        size = rng.choice(sizes)
-        workload.append(
-            WorkloadItem(
-                workload_id=f"msg-{i + 1:05d}",
-                source_id=src,
-                destination_id=dst,
-                creation_time=creation,
-                ttl_seconds={0: 600.0, 1: 360.0, 2: 180.0}[priority],
-                payload_size=size,
-                priority=priority,
-                seed=seed,
-            )
-        )
-    workload.sort(key=lambda item: (item.creation_time, item.workload_id))
+    return events
+
+
+def build_trace_scenario(
+    name: str,
+    contacts: list[ContactEvent] | tuple[ContactEvent, ...],
+    *,
+    seed: int = 42,
+    count: int = 120,
+    options: WorkloadOptions | None = None,
+    ttls: dict[int, float] | None = None,
+    sizes: tuple[int, ...] = (256, 512, 1024, 4096),
+) -> PreparedScenario:
+    """Mixed-class seeded workload over an imported (e.g. measured) contact trace.
+
+    Messages are created during 20%–70% of the trace span: a warm-up lets encounter history form
+    and a drain period follows. TTLs default to the built-in scenario TTLs; long measured traces
+    usually need longer TTLs, which must then be stated with the results.
+    """
+    options = options or WorkloadOptions()
+    if count <= 0:
+        raise ValueError("Message count must be positive.")
+    if not contacts:
+        raise ValueError("A trace scenario needs at least one contact.")
+    nodes = sorted({node for event in contacts for node in (event.node_a, event.node_b)})
+    if len(nodes) < 2:
+        raise ValueError("A trace scenario needs at least two nodes.")
+    first = min(event.time for event in contacts)
+    last = max(event.time for event in contacts)
+    if last <= first:
+        raise ValueError("The trace must span a positive duration.")
+    span = last - first
+    window = (first + 0.2 * span, first + 0.7 * span)
+    ttl_map = ttls or DEFAULT_TTLS
+
+    def pick_endpoints(rng: random.Random, _i: int) -> tuple[str, str]:
+        src, dst = rng.sample(nodes, 2)
+        return src, dst
+
+    workload = _generate_messages(
+        random.Random(seed),
+        count,
+        pick_endpoints,
+        sizes,
+        seed,
+        window=window,
+        weights=options.class_weights(),
+        ttls=ttl_map,
+    )
+    if options.burst_count and options.burst_start + options.burst_duration > last:
+        raise ValueError("The urgent burst must end before the trace ends.")
+    workload = _with_burst(workload, options, pick_endpoints, sizes, seed, ttl_map)
     return PreparedScenario(
-        name, info.title, info.description, tuple(events), tuple(workload), info.duration, seed
+        name,
+        f"Imported contact trace: {name}",
+        f"{len(nodes)} nodes and {len(contacts) // 2} contacts from an imported trace, with a "
+        "seeded synthetic mixed-class workload. Assigned link rates are assumptions.",
+        tuple(sorted(contacts, key=lambda event: (event.time, event.event_id))),
+        tuple(workload),
+        last,
+        seed,
     )
