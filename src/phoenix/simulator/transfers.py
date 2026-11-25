@@ -37,26 +37,6 @@ class ActiveContact:
     def key(self) -> tuple[str, str]:
         return tuple(sorted((self.node_a, self.node_b)))
 
-    def duration(self, current_time: float) -> float:
-        return max(0.0, current_time - self.start_time)
-
-    def max_transfer_bytes(self, current_time: float) -> int:
-        """Theoretical elapsed-byte ceiling, not spendable capacity for a new message."""
-        return int(self.duration(current_time) * self.bandwidth_bps / 8)
-
-    def remaining_bytes(self, current_time: float) -> int:
-        """Legacy diagnostic helper. Scheduling uses explicit busy intervals instead."""
-        return max(0, self.max_transfer_bytes(current_time) - self.bytes_transferred)
-
-    def consume_bytes(self, num_bytes: int, current_time: float) -> bool:
-        """Legacy diagnostic helper retained for callers, never used to schedule sends."""
-        if num_bytes < 0:
-            raise ValueError("Transfer size must not be negative.")
-        if num_bytes > self.remaining_bytes(current_time):
-            return False
-        self.bytes_transferred += num_bytes
-        return True
-
 
 @dataclass(frozen=True)
 class InFlightTransfer:

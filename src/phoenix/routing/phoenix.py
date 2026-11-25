@@ -76,7 +76,6 @@ class PhoenixConfig:
 @dataclass(frozen=True, slots=True)
 class _Candidate:
     message: MessageView
-    relay_benefit: float
     urgency: float
     score: float
     tokens_before: int
@@ -249,7 +248,7 @@ class PhoenixRouting(RoutingPolicy):
         score = (urgency * (0.5 + 0.5 * benefit) + credit * self.config.normal_credit_weight) / max(
             byte_cost, 1e-12
         )
-        return _Candidate(message, benefit, urgency, score, tokens, retained, sent, reason)
+        return _Candidate(message, urgency, score, tokens, retained, sent, reason)
 
     def initial_copy_tokens(self, message: MessageView, now: float) -> int:
         """Choose a bounded source budget; no message-age term is used at creation."""

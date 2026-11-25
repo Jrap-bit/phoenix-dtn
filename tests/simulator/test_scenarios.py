@@ -20,6 +20,7 @@ from pathlib import Path
 
 import pytest
 
+from phoenix.simulator.contacts import load_contact_trace
 from phoenix.simulator.runner import SimulationRunner
 from phoenix.simulator.workload import WorkloadItem
 
@@ -62,7 +63,7 @@ def _run(
 ) -> SimulationRunner:
     """Load a trace, inject workload, run, and return the finished runner."""
     runner = SimulationRunner(policy_name=policy)
-    runner.schedule_contact_events(SCENARIOS / trace)
+    runner.schedule_contacts(load_contact_trace(SCENARIOS / trace))
     runner.schedule_workload(workload)
     runner.run()
     return runner

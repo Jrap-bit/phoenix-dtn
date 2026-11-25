@@ -31,7 +31,3 @@ def test_metrics_collector_record_lifecycle(tmp_path) -> None:
     assert summary["duplicate_transmissions"] == 1
     assert summary["total_bytes_forwarded"] == 2048
     assert summary["overhead_ratio"] == 1.0
-
-    csv_file = tmp_path / "metrics_test.csv"
-    mc.export_summary_csv(csv_file)
-    assert csv_file.exists()

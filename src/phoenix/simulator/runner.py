@@ -4,7 +4,6 @@ import argparse
 import math
 import sys
 from pathlib import Path
-from typing import Any
 
 from phoenix.simulator.buffers import BUFFER_POLICIES
 from phoenix.simulator.contacts import load_contact_trace
@@ -26,45 +25,7 @@ __all__ = [
     "SimulationRunner",
     "create_routing_policy",
     "main",
-    "run_comparative_benchmark",
 ]
-
-
-def run_comparative_benchmark(
-    trace_path: str | Path,
-    policies: list[str] | None = None,
-    workload_count: int = 5,
-    seed: int = 42,
-    *,
-    transfer_overhead_bytes: int = 0,
-    buffer_capacity_bytes: int | None = None,
-    control_model: ControlModel | None = None,
-    buffer_policy: str = "reject",
-) -> list[dict[str, Any]]:
-    """Runs the exact same trace and workload across multiple routing policies."""
-    policies = policies or ["direct", "epidemic", "spray_wait", "prophet"]
-    contacts = load_contact_trace(trace_path)
-    nodes = sorted({node for event in contacts for node in (event.node_a, event.node_b)})
-    results = []
-
-    for pol in policies:
-        runner = SimulationRunner(
-            policy_name=pol,
-            transfer_overhead_bytes=transfer_overhead_bytes,
-            buffer_capacity_bytes=buffer_capacity_bytes,
-            control_model=control_model,
-            buffer_policy=buffer_policy,
-        )
-        runner.schedule_contacts(contacts)
-        workload = generate_workload(nodes=nodes, count=workload_count, seed=seed)
-        runner.schedule_workload(workload)
-        metrics = runner.run()
-
-        summary = metrics.summary()
-        summary["policy"] = pol
-        results.append(summary)
-
-    return results
 
 
 def main(args: list[str] | None = None) -> int:

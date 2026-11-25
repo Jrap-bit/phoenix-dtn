@@ -2,39 +2,11 @@
 
 from pathlib import Path
 
-from phoenix.simulator.contacts import ContactEventType
+from phoenix.simulator.contacts import ContactEventType, load_contact_trace
 from phoenix.simulator.runner import (
-    ActiveContact,
     SimulationEvent,
     SimulationRunner,
 )
-
-
-def test_capacity_exact_limit_and_rejected_transfer() -> None:
-    contact = ActiveContact(
-        node_a="node-A",
-        node_b="node-B",
-        start_time=10.0,
-        bandwidth_bps=800,  # 100 bytes per second
-    )
-
-    # No capacity is available before or at connection start.
-    assert contact.remaining_bytes(9.0) == 0
-    assert contact.consume_bytes(1, 10.0) is False
-    assert contact.bytes_transferred == 0
-
-    # After one second, exactly 100 bytes are available.
-    assert contact.consume_bytes(100, 11.0) is True
-    assert contact.remaining_bytes(11.0) == 0
-
-    # Rejecting extra bytes must leave the counter unchanged.
-    assert contact.consume_bytes(1, 11.0) is False
-    assert contact.bytes_transferred == 100
-
-    # Another second provides another 100 bytes.
-    assert contact.remaining_bytes(12.0) == 100
-    assert contact.consume_bytes(100, 12.0) is True
-    assert contact.bytes_transferred == 200
 
 
 def test_disconnect_before_reconnect_at_same_time(tmp_path: Path) -> None:
@@ -62,7 +34,7 @@ def test_disconnect_before_reconnect_at_same_time(tmp_path: Path) -> None:
         )
 
     runner.register_event_handler("CONTACT_EVENT", observe)
-    runner.schedule_contact_events(trace)
+    runner.schedule_contacts(load_contact_trace(trace))
     runner.run()
 
     assert observed == [
