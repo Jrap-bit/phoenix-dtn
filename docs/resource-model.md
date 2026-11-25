@@ -137,6 +137,13 @@ New structured events: `control_started`, `control_completed`, `control_aborted`
 (node, via), `receipt_purged`. `transfer_started` adds `admission` and `planned_evictions`;
 `transfer_completed` adds `redundant`.
 
+`transfer_started` also carries `deferred`: a list of `[message_id, priority]` for every other
+message the sender's policy selected for this peer at the same instant that was still sendable
+(held, unexpired, not locked, not already in flight on this pair) but did not get the link.
+Receiver admission is not evaluated for them, so a deferred message might have been refused
+anyway. This is a passive observation; it changes no decision and no timing. Service share,
+deferral and starvation metrics are computed from it (`docs/evaluation-metrics.md`).
+
 New summary counters: `rejected_transfers`, `redundant_transmissions`, `evictions`,
 `source_rejections`, `source_rejected_by_priority`, `receipts_learned`,
 `control_exchanges_completed/aborted`, `control_wire_bytes`, `wasted_control_bytes`,

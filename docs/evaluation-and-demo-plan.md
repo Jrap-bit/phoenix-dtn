@@ -37,7 +37,7 @@ a different question.
 | Cost ceiling | **Epidemic** | Best delivery from flooding, at maximum copies/bytes. Under finite buffers and links it is *not* an upper bound. | Runs today |
 | Classic controlled copy | **Spray-and-Wait** (binary, L=4) | Does Phoenix beat a fixed copy budget? | Runs today |
 | Classic utility | **PRoPHET** (basic variant) | Does Phoenix beat encounter-history forwarding? | Runs today |
-| Naive priority baseline | **Priority-Epidemic** (proposed): Epidemic plus strict priority send order plus the shared `evict_lower_priority` buffer rule | Does Phoenix beat "just sort by priority"? This is the comparison reviewers ask about first. | Eviction half exists (`--buffer-policy evict_lower_priority`); send order to build (Person 2; small) |
+| Naive priority baseline | **Priority-Epidemic** (proposed): Epidemic plus strict priority send order plus the shared `evict_lower_priority` buffer rule | Does Phoenix beat "just sort by priority"? This is the comparison reviewers ask about first. | Runs (`--policy priority_epidemic`, `routing/priority_epidemic.py`) |
 | Literature comparator A | A documented **priority-aware controlled-copy** method (e.g. a priority-weighted Spray-and-Wait from the literature) | Is Phoenix's copy allocation better than an existing priority-aware one? | To build (Person 2) |
 | Literature comparator B | A **scheduling/drop** method close to Krifa et al. 2012 / Matzakos et al. 2018 | Is Phoenix's joint scheduling/eviction better than the closest prior work? | To build (Person 3) |
 | Ablations | Phoenix without relay estimate / fixed copies / no service debt / shared baseline eviction | Which Phoenix component actually helps or hurts? | To build (Person 2 exposes, Person 3 runs) |
@@ -396,7 +396,8 @@ G1 and G2 can proceed now, in parallel with Person 2 building Phoenix.
 
 1. Which measured contact trace, and what assigned bandwidth? (P3 proposes; P1/P2 review.)
 2. Which published method is comparator A, and which is comparator B? Read the full papers first.
-3. Do we add Priority-Epidemic as the naive priority baseline? (Recommended: yes.)
+3. Do we add Priority-Epidemic as the naive priority baseline? (Recommended: yes. Implemented
+   25 November 2026 as `priority_epidemic`; the team can still drop it.)
 4. Reference buffer size and load, chosen from the pilot. (Pilot §5.2 suggests keeping 8,000 B;
    4,000 B for hub buffer pressure. Load not yet piloted.)
 5. Is TTL the deadline, or do we add a separate deadline field? (Recommendation: TTL for Milestone 2.)

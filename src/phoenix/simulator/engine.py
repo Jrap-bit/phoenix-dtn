@@ -26,6 +26,7 @@ from phoenix.routing import (
     RoutingPolicy,
     SprayAndWait,
 )
+from phoenix.routing.priority_epidemic import PriorityEpidemicRouting
 from phoenix.simulator.buffers import NodeBuffer, buffer_rule
 from phoenix.simulator.contacts import ContactEvent, ContactEventType, load_contact_trace
 from phoenix.simulator.control import (
@@ -97,6 +98,8 @@ _POLICY_FACTORIES: dict[str, Callable[[], RoutingPolicy]] = {
     "epidemic": EpidemicRouting,
     "spray_wait": SprayAndWait,
     "prophet": ProphetRouting,
+    # Naive priority baseline: Epidemic + strict priority order + evict_lower_priority.
+    "priority_epidemic": PriorityEpidemicRouting,
     **{
         name: (lambda config=config: PhoenixRouting(config=config))
         for name, config in PHOENIX_VARIANTS.items()
@@ -638,7 +641,7 @@ class SimulationRunner:
                 decisions = self._get_policy_for_node(source).select_transfers(
                     LocalState(source, pending), view, len(pending), self.current_time
                 )
-                for decision in decisions:
+                for index, decision in enumerate(decisions):
                     message = self.node_buffers[source].get(decision.message_id)
                     if (
                         message is None
@@ -672,10 +675,40 @@ class SimulationRunner:
                         planned_wire_bits=transfer.wire_bits,
                         admission=plan.reason,
                         planned_evictions=list(plan.victims),
+                        deferred=self._deferred_decisions(
+                            source, target, decisions[index + 1 :], locked
+                        ),
                     )
                     break
                 if contact.busy_transfer is not None:
                     break
+
+    def _deferred_decisions(
+        self, source: str, target: str, remaining: list, locked: Any
+    ) -> list[list[Any]]:
+        """Policy-selected messages passed over because the link went to a higher-ranked one.
+
+        A deferral is counted only for a message the policy itself selected for this peer and
+        that was still sendable at this instant (held, unexpired, not locked, not already in
+        flight on this pair). Receiver admission is not evaluated, so a deferred message might
+        have been refused anyway. Each entry is ``[message_id, priority]``.
+        """
+        deferred: list[list[Any]] = []
+        seen: set[str] = set()
+        for decision in remaining:
+            message_id = decision.message_id
+            message = self.node_buffers[source].get(message_id)
+            if (
+                message is None
+                or message_id in seen
+                or message_id in locked
+                or self._clock >= self.message_expiries[message_id]
+                or not self.transfer_engine.available(source, target, message_id)
+            ):
+                continue
+            seen.add(message_id)
+            deferred.append([message_id, message.priority])
+        return deferred
 
     def _emit_transfer(self, kind: str, transfer: InFlightTransfer, **details: Any) -> None:
         self._emit(

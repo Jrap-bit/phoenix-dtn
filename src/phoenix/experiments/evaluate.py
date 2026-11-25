@@ -33,7 +33,7 @@ from typing import Any
 
 import numpy as np
 
-from phoenix.experiments.outcomes import run_outcomes
+from phoenix.experiments.outcomes import DEFAULT_STARVATION_DEFERRALS, run_outcomes
 from phoenix.experiments.results import build_policy_result, export_bundle, git_state, input_hashes
 from phoenix.simulator.buffers import BUFFER_POLICIES
 from phoenix.simulator.contacts import load_contact_trace
@@ -69,6 +69,10 @@ PAIRED_METRICS: dict[str, bool] = {
     # Only present when the scenario has a contact-pattern change (RQ4).
     "after_change_urgent_on_time_ratio": True,
     "after_change_normal_on_time_ratio": True,
+    # Normal-traffic protection (local service, not a delivery guarantee).
+    "normal_service_share": True,
+    "normal_mean_deferrals": False,
+    "normal_starved_ratio": False,
 }
 TIE_TOLERANCE = 1e-12
 
@@ -264,6 +268,8 @@ def run_seed(
     policies: list[str],
     setting: Setting,
     bundle_dir: Path | None,
+    *,
+    starvation_deferrals: int = DEFAULT_STARVATION_DEFERRALS,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Run every policy on one identical scenario/workload; failures become recorded rows."""
     if isinstance(source, str):
@@ -287,7 +293,11 @@ def run_seed(
             runner.schedule_workload(list(scenario.workload))
             runner.run(until=scenario.end_time)
             result = build_policy_result(runner, scenario.workload, arrivals)
-            outcome = run_outcomes(result, split_time=scenario.phase_change_time)
+            outcome = run_outcomes(
+                result,
+                split_time=scenario.phase_change_time,
+                starvation_deferrals=starvation_deferrals,
+            )
             rows.append({**base, "status": "ok", "error": None, **outcome})
             runs.append(result)
         except Exception as exc:  # noqa: BLE001 - a failed run is recorded, never dropped
@@ -423,6 +433,7 @@ def evaluate_scenario(
     resamples: int = 10_000,
     bootstrap_seed: int = 0,
     bundles: bool = False,
+    starvation_deferrals: int = DEFAULT_STARVATION_DEFERRALS,
 ) -> dict[str, Any]:
     """Run one scenario across seeds and policies; write CSV/JSON artifacts; return the manifest."""
     if isinstance(source, str):
@@ -432,7 +443,12 @@ def evaluate_scenario(
     provenance = []
     for seed in seeds:
         seed_rows, seed_provenance = run_seed(
-            source, seed, policies, setting, output_dir / "bundles" if bundles else None
+            source,
+            seed,
+            policies,
+            setting,
+            output_dir / "bundles" if bundles else None,
+            starvation_deferrals=starvation_deferrals,
         )
         rows.extend(seed_rows)
         provenance.append(seed_provenance)
@@ -468,6 +484,7 @@ def evaluate_scenario(
             "confidence": 0.95,
             "resamples": resamples,
             "bootstrap_seed": bootstrap_seed,
+            "starvation_threshold_deferrals": starvation_deferrals,
             "pooling": "none; one scenario and one setting per manifest",
             "summary_sd": "sample standard deviation across seeds",
         },
@@ -621,6 +638,12 @@ def main(args: list[str] | None = None) -> int:
     parser.add_argument("--resamples", type=int, default=10_000)
     parser.add_argument("--bootstrap-seed", type=int, default=0)
     parser.add_argument(
+        "--starvation-deferrals",
+        type=int,
+        default=DEFAULT_STARVATION_DEFERRALS,
+        help="A message deferred at least this many times and not delivered on time is starved",
+    )
+    parser.add_argument(
         "--bundles",
         action="store_true",
         help="Also export a full report bundle (report.html, events, messages) for every seed",
@@ -652,6 +675,8 @@ def main(args: list[str] | None = None) -> int:
         parser.error("--buffer-bytes must be non-negative")
     if parsed.transfer_overhead_bytes < 0:
         parser.error("--transfer-overhead-bytes must be non-negative")
+    if parsed.starvation_deferrals < 1:
+        parser.error("--starvation-deferrals must be at least 1")
     if parsed.resamples < 1:
         parser.error("--resamples must be positive")
     if not math.isfinite(parsed.trace_ttl_scale) or parsed.trace_ttl_scale <= 0:
@@ -693,6 +718,7 @@ def main(args: list[str] | None = None) -> int:
         "resamples": parsed.resamples,
         "bootstrap_seed": parsed.bootstrap_seed,
         "bundles": parsed.bundles,
+        "starvation_deferrals": parsed.starvation_deferrals,
     }
     failed = 0
     for source in sources:

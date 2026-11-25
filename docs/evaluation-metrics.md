@@ -49,6 +49,10 @@ Driver options:
   All values are validated before any run starts.
 - `--bundles` also writes a full run bundle (`report.html`, `messages.csv`, `events.jsonl`, …)
   per seed under `bundles/seed-<n>/` for reconciliation and demo screenshots.
+- `--starvation-deferrals N` sets the starvation threshold (default 5); it is recorded in the
+  manifest and in each row.
+- `priority_epidemic` (the naive priority baseline) and the Phoenix variants can be listed in
+  `--policies` like any other policy.
 - Exit code 1 means at least one run failed; failed runs stay in `runs.csv` and `manifest.json`.
 - Terminal output is ASCII-only so it works in Windows consoles and pipes.
 
@@ -83,6 +87,11 @@ rejection counts) is recorded as a failed run, not silently reported.
 | `transfers_*`, `evictions`, `peak_buffer_bytes` | Engine counters copied unchanged |
 | `rejected_<reason>` | Admission refusals by engine reason: `buffer_full`, `duplicate`, `receipt_known`, `exceeds_capacity`. The engine counts each (sender, receiver, message, reason) once. `transfers_rejected` is their sum, so it is **not** a buffer-pressure measure on its own. |
 | `before_change_*`, `after_change_*` | changing_contacts only (RQ4): on-time ratio overall/urgent/normal for messages *created* before vs at/after the change time |
+| `<class>_service_bytes`, `_service_share` | Payload bytes of completed transfers (every hop) of that class, and its share of all classes. Local forwarding service, not delivery. |
+| `<class>_deferrals` | Times a message of that class was **deferred**: selected by its policy and still sendable, but the link went to another message (`deferred` on `transfer_started`) |
+| `<class>_deferrals_by_higher_priority` | Deferrals where the message that got the link had strictly higher priority |
+| `<class>_mean_deferrals`, `_p95_deferrals`, `_max_deferrals` | Distribution of per-message deferral counts over all offered messages of the class (never-deferred messages count as 0) |
+| `<class>_starved`, `_starved_ratio` | Offered messages deferred at least `--starvation-deferrals` times (default 5) **and** not delivered on time; ratio over offered. An indicator, not a guarantee or a proof of cause. |
 
 Unprefixed `offered`, `on_time`, `on_time_ratio` and `delay_*` cover all classes. Undefined values
 (no deliveries, empty class) are blank in CSV and `null` in JSON, never 0. A reason count of 0 is
@@ -157,12 +166,8 @@ and recording its source is open decision 1 in `evaluation-and-demo-plan.md`.
 
 ## Not yet implemented (remaining Person 3 work)
 
-- Normal-traffic service share, deferral distributions and a starvation indicator. These need new
-  engine events (skipped eligible opportunities) from Person 1; they cannot be derived from today's
-  events honestly.
 - Selecting and importing the actual measured dataset (needs a team decision and licence check).
 - Comparator B (scheduling/drop, close to Krifa et al. 2012 / Matzakos et al. 2018). Requires
   reading the full paper before implementing; it must be labelled "simplified" if it is.
 - A time-binned delivery curve for F5 and F6 ablation plots (ablations need Person 2's switches).
-- Phoenix is not registered in `create_routing_policy` yet, so `--policies phoenix` is rejected
-  until Person 2 integrates it; no driver change is needed after that.
+- Comparator A (a documented priority-aware controlled-copy method) still needs its source paper.
