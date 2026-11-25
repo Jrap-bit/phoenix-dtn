@@ -343,8 +343,8 @@ the CLI generation seed is not authoritative for imported workload rows.
 `--policy phoenix`, the ablation and comparator policy names, `--buffer-bytes`,
 `--buffer-policy`, sweeps and bootstrap-interval reports are implemented; see `--help` and
 `docs/results-report.md` §8. Never paste nonexistent commands as working instructions.
-`--policy all` in the single-run CLI means the four classic baselines; use
-`phoenix.experiments.evaluate --policies` for other sets.
+`--policy all` in the single-run CLI means the four classic baselines; it also takes a
+comma-separated `label=name:key=value` list or `@configs/frozen-policies.json`.
 
 ## 10. Module boundaries and likely changes
 

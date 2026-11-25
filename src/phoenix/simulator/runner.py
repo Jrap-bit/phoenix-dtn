@@ -124,7 +124,8 @@ def main(args: list[str] | None = None) -> int:
         "--policy",
         type=str,
         default="epidemic",
-        help="Routing policy: direct, epidemic, spray_wait, prophet, all",
+        help="Policy, comma-separated list, @config.json, or all (the four classic baselines); "
+        "label=name:key=value sets parameters, e.g. ud=utility_drop:urgent_weight=2",
     )
     parser.add_argument(
         "--workload-count",
@@ -226,19 +227,21 @@ def main(args: list[str] | None = None) -> int:
         latest_creation = max((w.creation_time for w in scenario.workload), default=0.0)
         if not math.isfinite(end_time) or end_time < latest_creation:
             raise ValueError("--end-time must be finite and cover all message creation times")
-        policies = (
-            ["direct", "epidemic", "spray_wait", "prophet"]
-            if parsed_args.policy.lower() == "all"
-            else [parsed_args.policy]
-        )
-        for policy in policies:
-            create_routing_policy(policy)
+        from phoenix.experiments.evaluate import read_policy_entries, split_label
+
+        labelled = [split_label(entry) for entry in read_policy_entries(parsed_args.policy)]
+        if not labelled:
+            raise ValueError("--policy needs at least one policy name")
+        if len({label for label, _ in labelled}) != len(labelled):
+            raise ValueError("--policy lists a policy twice")
+        for _, spec in labelled:
+            create_routing_policy(spec)
         findings, arrivals = diagnose(scenario.contacts, scenario.workload, end_time)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
 
     runs = []
-    for policy in policies:
+    for label, policy in labelled:
         runner = SimulationRunner(
             policy_name=policy,
             transfer_overhead_bytes=parsed_args.transfer_overhead_bytes,
@@ -249,7 +252,9 @@ def main(args: list[str] | None = None) -> int:
         runner.schedule_contacts(scenario.contacts)
         runner.schedule_workload(list(scenario.workload))
         runner.run(until=end_time)
-        runs.append(build_policy_result(runner, scenario.workload, arrivals))
+        result = build_policy_result(runner, scenario.workload, arrivals)
+        result["policy"], result["policy_spec"] = label, policy
+        runs.append(result)
         if parsed_args.verbose:
             print(f"\n--- Simulation Event Timeline ({policy}) ---")
             for line in runner.event_log:
@@ -259,6 +264,14 @@ def main(args: list[str] | None = None) -> int:
 
     df = generate_summary_table([{"policy": run["policy"], **run["summary"]} for run in runs])
     if len(runs) > 1:
+        # Expired messages are never delivered, so delivered / created per class is on-time.
+        for label, prio in (("urgent_on_time", 2), ("normal_on_time", 1)):
+            df[label] = [
+                round(r["summary"]["delivered_by_priority"].get(prio, 0) / created, 2)
+                if (created := r["summary"]["created_by_priority"].get(prio, 0))
+                else None
+                for r in runs
+            ]
         print("\n=== Comparative Policy Evaluation Results ===")
         print(
             df[
@@ -267,6 +280,8 @@ def main(args: list[str] | None = None) -> int:
                     "messages_created",
                     "messages_delivered",
                     "delivery_ratio",
+                    "urgent_on_time",
+                    "normal_on_time",
                     "average_delay",
                     "total_transmissions",
                     "overhead_ratio",
