@@ -20,7 +20,8 @@ Phoenix maintains a PRoPHET-style local encounter estimate `P(a,b)`:
   `P(a,c) <- P(a,c) + (1 - P(a,c)) * P(a,b) * P(b,c) * beta * F`,
   where `F = exp(-advertisement_age / stale_advertisement_tau)`.
 
-Evidence is accumulated separately. Local confidence is
+Evidence is accumulated separately: a direct contact adds 1.0 for the peer, and a transitive
+update adds `0.5 * F` for each destination whose estimate it raised. Local confidence is
 
 `C(a,c) = (1 - exp(-evidence(a,c) / confidence_scale)) * exp(-evidence_age / freshness_tau)`.
 
@@ -39,7 +40,9 @@ At source creation, the initial budget is
 
 `min(max_source_tokens, base_source_tokens + priority * priority_token_bonus + deadline_bonus)`.
 
-The deadline bonus is based on the observed mean inter-contact interval: tightness rises linearly
+The deadline bonus is based on the observed inter-contact interval, kept as an exponential moving
+average `I <- 0.75 * I + 0.25 * interval` over the gaps between repeated contacts with the same
+peer (any peer of this node contributes; the first observed gap initializes `I`). Tightness rises linearly
 when remaining TTL falls below twice that interval, up to `tight_deadline_token_bonus`. No age
 term is used at creation. If no contact interval has been observed, the deadline bonus is zero. A
 congestion penalty is estimated from the last locally observed pending-payload backlog (not remote
@@ -99,5 +102,29 @@ ablations are available: `use_relay_estimates=False` (direct delivery only),
 eviction). They are initial research settings, not empirically optimized values. The policy is a
 local heuristic with confidence/freshness discounts; it is not an optimal policy, a calibrated
 deadline predictor, or an RFC 6693 implementation. Performance claims require Person 3's paired
-experiments, ablations, and uncertainty analysis. The current package deliberately does not modify
-simulator integration, CLI options, or measurement/reporting code.
+experiments, ablations, and uncertainty analysis.
+
+## Running Phoenix in the simulator
+
+Phoenix and each ablation are registered in the common engine (`create_routing_policy`) under
+separate names, so every result names exactly one configuration:
+
+| `--policy` name | Configuration |
+| --- | --- |
+| `phoenix` | Defaults above |
+| `phoenix_no_relay_estimates` | `use_relay_estimates=False` |
+| `phoenix_fixed_copies` | `use_adaptive_source_copies=False` |
+| `phoenix_no_fairness_credit` | `use_fairness_credit=False` |
+| `phoenix_shared_eviction` | `use_joint_eviction=False` |
+
+```bash
+uv run python -m phoenix.simulator.runner --scenario hub_bottleneck --policy phoenix \
+  --seed 42 --buffer-bytes 4000 --output-dir results/phoenix-hub
+```
+
+`--policy all` still means the four classic baselines. Exported bundles record each Phoenix
+variant's full `PhoenixConfig` under `policy_configuration`. Phoenix has its own
+`choose_evictions`, so the engine's shared `--buffer-policy` rule does not apply to it; a matched
+comparison uses `phoenix_shared_eviction` or a baseline with `--buffer-policy evict_lower_priority`.
+Phoenix also applies its eviction rule when its own source buffer is full, so it can evict an
+older lower-utility copy to admit a newly created urgent message.
