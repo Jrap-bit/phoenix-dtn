@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phoenix, explained from zero</title>
+<style>
+  @page { size: A4; margin: 18mm 17mm 18mm 17mm; }
+  :root { --ink:#1d2430; --muted:#5a6473; --line:#d9dee6; --accent:#c2410c; --blue:#1d4ed8; --green:#15803d; --soft:#f5f7fa; }
+  * { box-sizing: border-box; }
+  body { font-family: "Charter", "Georgia", serif; color: var(--ink); font-size: 10.6pt; line-height: 1.48; margin: 0; }
+  h1, h2, h3, .sans, table, figcaption, .box-title { font-family: "Avenir Next", "Helvetica Neue", Arial, sans-serif; }
+  h1 { font-size: 26pt; margin: 0 0 4mm; letter-spacing: -0.3px; }
+  h2 { font-size: 15pt; margin: 9mm 0 3mm; padding-bottom: 1.5mm; border-bottom: 1.5px solid var(--ink); break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 5mm 0 1.5mm; break-after: avoid; }
+  p { margin: 0 0 2.6mm; }
+  ul, ol { margin: 0 0 2.6mm; padding-left: 6mm; }
+  li { margin-bottom: 1mm; }
+  code, .mono { font-family: "SF Mono", Menlo, monospace; font-size: 8.8pt; background: var(--soft); padding: 0 1mm; border-radius: 2px; }
+  pre { font-family: "SF Mono", Menlo, monospace; font-size: 8.3pt; background: var(--soft); border: 1px solid var(--line); padding: 2.5mm 3mm; border-radius: 3px; white-space: pre-wrap; break-inside: avoid; }
+  table { border-collapse: collapse; width: 100%; font-size: 8.7pt; margin: 1.5mm 0 4mm; break-inside: avoid; }
+  th, td { border-bottom: 1px solid var(--line); padding: 1.3mm 1.8mm; text-align: left; vertical-align: top; }
+  th { background: var(--soft); font-weight: 600; border-bottom: 1.5px solid #b8c0cc; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .cover { height: 255mm; display: flex; flex-direction: column; justify-content: space-between; break-after: page; }
+  .cover .kicker { font-family: "Avenir Next", Arial, sans-serif; text-transform: uppercase; letter-spacing: 2px; color: var(--accent); font-size: 9pt; font-weight: 600; }
+  .cover .lede { font-size: 13pt; color: var(--muted); max-width: 150mm; }
+  .cover .meta { font-family: "Avenir Next", Arial, sans-serif; font-size: 9pt; color: var(--muted); border-top: 1px solid var(--line); padding-top: 3mm; }
+  .box { border: 1px solid var(--line); border-left: 4px solid var(--blue); background: #f8faff; padding: 3mm 4mm; margin: 3mm 0 4mm; break-inside: avoid; border-radius: 2px; }
+  .box.warn { border-left-color: var(--accent); background: #fff8f3; }
+  .box.ok { border-left-color: var(--green); background: #f5fbf6; }
+  .box-title { font-weight: 700; font-size: 9.5pt; margin-bottom: 1mm; }
+  figure { margin: 3mm 0 5mm; break-inside: avoid; text-align: center; }
+  figcaption { font-size: 8.5pt; color: var(--muted); margin-top: 1.5mm; }
+  .toc { columns: 2; column-gap: 10mm; font-family: "Avenir Next", Arial, sans-serif; font-size: 9.5pt; }
+  .toc div { margin-bottom: 1.2mm; }
+  .eq { font-family: "SF Mono", Menlo, monospace; font-size: 9pt; background: var(--soft); border-radius: 3px; padding: 2mm 3mm; margin: 1.5mm 0 3mm; break-inside: avoid; }
+  .page-break { break-before: page; }
+  .small { font-size: 9pt; color: var(--muted); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; }
+  svg text { font-family: "Avenir Next", "Helvetica Neue", Arial, sans-serif; }
+</style>
+</head>
+<body>
+
+<!-- ============ COVER ============ -->
+<section class="cover">
+  <div>
+    <div class="kicker">Advanced Computer Networks · Milestone 2</div>
+    <h1 style="font-size:34pt;margin-top:6mm">Phoenix, explained<br>from zero</h1>
+    <p class="lede">What the project is, why the problem exists, how our simulator works, what each routing
+    method does, how we ran the experiments, what we found and what we are allowed to claim.
+    No networking background assumed.</p>
+  </div>
+  <figure style="margin:0">
+    <svg viewBox="0 0 640 230" width="100%">
+      <defs><marker id="ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8z" fill="#1d4ed8"/></marker></defs>
+      <rect x="0" y="0" width="640" height="230" fill="#f5f7fa" rx="6"/>
+      <g font-size="12">
+        <circle cx="70" cy="115" r="26" fill="#fff" stroke="#1d2430" stroke-width="2"/><text x="70" y="120" text-anchor="middle" font-weight="700">A</text>
+        <text x="70" y="160" text-anchor="middle" fill="#5a6473">source</text>
+        <circle cx="320" cy="70" r="26" fill="#fff" stroke="#1d2430" stroke-width="2"/><text x="320" y="75" text-anchor="middle" font-weight="700">R</text>
+        <text x="320" y="30" text-anchor="middle" fill="#5a6473">relay (carries it)</text>
+        <circle cx="570" cy="115" r="26" fill="#fff" stroke="#1d2430" stroke-width="2"/><text x="570" y="120" text-anchor="middle" font-weight="700">B</text>
+        <text x="570" y="160" text-anchor="middle" fill="#5a6473">destination</text>
+        <path d="M96,105 Q200,60 292,70" stroke="#1d4ed8" stroke-width="2.5" fill="none" marker-end="url(#ar)"/>
+        <text x="170" y="62" fill="#1d4ed8">10:00 contact</text>
+        <path d="M348,72 Q460,60 545,104" stroke="#1d4ed8" stroke-width="2.5" fill="none" marker-end="url(#ar)"/>
+        <text x="430" y="55" fill="#1d4ed8">10:40 contact</text>
+        <line x1="100" y1="200" x2="540" y2="200" stroke="#c2410c" stroke-dasharray="6 5" stroke-width="2"/>
+        <text x="320" y="190" text-anchor="middle" fill="#c2410c">A and B are never connected at the same time</text>
+      </g>
+    </svg>
+  </figure>
+  <div class="meta">Phoenix DTN project · repository <span class="mono">phoenix-dtn</span> · document written 25 November 2026 from the code
+  and evaluation on branch <span class="mono">fix/post-23-refresh</span>. All results are from our simulator, not real radios.</div>
+</section>
+
+<h2 style="margin-top:0">Contents</h2>
+<div class="toc">
+  <div>1. The whole project in one page</div>
+  <div>2. The problem: networks with gaps</div>
+  <div>3. Words you need</div>
+  <div>4. Our research question</div>
+  <div>5. Why it is hard: the three tensions</div>
+  <div>6. How we test ideas: the simulator</div>
+  <div>7. The routing methods we compare</div>
+  <div>8. Phoenix in detail</div>
+  <div>9. Test scenarios</div>
+  <div>10. How we ran the experiments fairly</div>
+  <div>11. What we measure</div>
+  <div>12. What we found</div>
+  <div>13. What we can and cannot claim</div>
+  <div>14. The software and how to run it</div>
+  <div>15. Who did what, and what is left</div>
+  <div>Appendix: glossary and formulas</div>
+</div>
+
+<!-- ============ 1 ============ -->
+<h2>1. The whole project in one page</h2>
+<p>Normal networks (the internet, your Wi-Fi) assume there is a <b>continuous path</b> from sender to receiver at
+the moment you send. In many places that is false: disaster zones after the towers fall, remote villages,
+spacecraft, animals with sensor collars, phones at a festival with no signal. There, devices only meet
+now and then, briefly.</p>
+<p>A <b>Delay/Disruption-Tolerant Network (DTN)</b> works anyway: a device <b>stores</b> a message, <b>carries</b> it
+while it moves, and <b>forwards</b> it when it meets another device. The message hops from device to device
+over time until, hopefully, it reaches the destination before it stops being useful.</p>
+<p>The hard part is deciding, at each short meeting: <i>which</i> messages to hand over, <i>how many copies</i> to make,
+and <i>what to throw away</i> when memory is full. Making more copies helps delivery but wastes bandwidth and
+memory; prioritising urgent messages can starve ordinary ones.</p>
+<div class="box">
+  <div class="box-title">What we built</div>
+  <ul style="margin:0">
+    <li>A careful <b>simulator</b> that replays who-meets-whom over time, with exact transfer timing, limited memory,
+      limited link speed, and the cost of nodes chatting about what they know.</li>
+    <li><b>Phoenix</b>, our routing method. It uses only information a device could really know locally, and tries
+      to deliver <b>urgent</b> messages on time <b>without starving normal</b> traffic or wasting copies.</li>
+    <li>Eight <b>competitor methods</b> (four classic, one naive priority method, two simplified literature-style
+      methods) plus four cut-down versions of Phoenix to see which parts matter.</li>
+    <li>A <b>fair experiment pipeline</b>: identical inputs for every method, 20 random seeds, separate tuning seeds,
+      confidence intervals, a real human-contact dataset, and a browser report for every run.</li>
+  </ul>
+</div>
+<div class="box ok">
+  <div class="box-title">Headline result (details in Section 12)</div>
+  <span id="headline">RESULTS_HEADLINE</span>
+</div>
+
+<!-- ============ 2 ============ -->
+<h2>2. The problem: networks with gaps</h2>
+<p>On the internet, a router receives a packet and immediately passes it to the next router. If no route
+exists right now, the packet is dropped and the sender retries. That only works because a route usually
+exists. In a DTN, routes exist only <b>across time</b>: A meets R at 10:00, R meets B at 10:40, but A and B are
+never connected. An internet-style protocol sees "no route" and gives up. A DTN keeps the message.</p>
+
+<figure>
+<svg viewBox="0 0 640 190" width="96%">
+  <defs><marker id="a2" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8z" fill="#1d2430"/></marker></defs>
+  <g font-size="11">
+    <text x="10" y="40" font-weight="700">A</text><text x="10" y="95" font-weight="700">R</text><text x="10" y="150" font-weight="700">B</text>
+    <line x1="30" y1="36" x2="620" y2="36" stroke="#d9dee6" stroke-width="2"/>
+    <line x1="30" y1="91" x2="620" y2="91" stroke="#d9dee6" stroke-width="2"/>
+    <line x1="30" y1="146" x2="620" y2="146" stroke="#d9dee6" stroke-width="2"/>
+    <rect x="150" y="30" width="60" height="67" fill="#1d4ed8" opacity="0.15"/><text x="180" y="22" text-anchor="middle" fill="#1d4ed8">A–R contact</text>
+    <rect x="420" y="85" width="70" height="67" fill="#1d4ed8" opacity="0.15"/><text x="455" y="177" text-anchor="middle" fill="#1d4ed8">R–B contact</text>
+    <circle cx="80" cy="36" r="6" fill="#c2410c"/><text x="80" y="22" text-anchor="middle" fill="#c2410c">created</text>
+    <line x1="86" y1="36" x2="160" y2="36" stroke="#c2410c" stroke-width="4"/>
+    <line x1="175" y1="40" x2="175" y2="86" stroke="#c2410c" stroke-width="2" marker-end="url(#a2)"/>
+    <line x1="180" y1="91" x2="440" y2="91" stroke="#c2410c" stroke-width="4"/>
+    <text x="310" y="83" text-anchor="middle" fill="#c2410c">R stores and carries it</text>
+    <line x1="445" y1="95" x2="445" y2="141" stroke="#c2410c" stroke-width="2" marker-end="url(#a2)"/>
+    <circle cx="452" cy="146" r="6" fill="#15803d"/><text x="530" y="140" fill="#15803d">delivered</text>
+    <text x="560" y="60" fill="#5a6473">time →</text>
+  </g>
+</svg>
+<figcaption>Store–carry–forward. Each horizontal line is one device over time; shaded blocks are contacts
+(meetings). The red line is where the message physically is.</figcaption>
+</figure>
+
+<p>Three things make it a real engineering problem:</p>
+<ul>
+  <li><b>Contacts are short and slow.</b> A meeting may last a few seconds over a weak radio. Not every message fits.</li>
+  <li><b>Memory is finite.</b> A device carrying many messages for others eventually runs out of space.</li>
+  <li><b>Nobody knows the future.</b> A device does not know who it will meet next; it can only guess from the past.</li>
+</ul>
+
+<!-- ============ 3 ============ -->
+<h2>3. Words you need</h2>
+<table>
+  <tr><th style="width:24%">Term</th><th>Meaning in this project</th></tr>
+  <tr><td>Node</td><td>One device (phone, sensor, vehicle). Has an ID, a memory buffer and a radio.</td></tr>
+  <tr><td>Contact</td><td>A time window when two nodes can talk, with a link speed (bits per second). A list of contacts is a <b>contact trace</b>.</td></tr>
+  <tr><td>Message</td><td>Data from a source to a destination, with a size in bytes, a creation time, a <b>priority</b> and a <b>TTL</b>.</td></tr>
+  <tr><td>Priority / class</td><td>2 = <b>urgent</b>, 1 = <b>normal</b>, 0 = <b>low</b>. Our generated workloads are about 30% urgent, 50% normal, 20% low.</td></tr>
+  <tr><td>TTL (time to live)</td><td>How long a message stays useful. In our scenarios urgent = 180 s, normal = 360 s, low = 600 s. After that it is <b>expired</b> and delivering it no longer counts.</td></tr>
+  <tr><td>On-time delivery</td><td>The destination receives the message before it expires.</td></tr>
+  <tr><td>Replica / copy</td><td>A node can hand over a copy and keep its own. Several copies travelling different ways raise the chance one arrives.</td></tr>
+  <tr><td>Token / copy budget</td><td>A counter that limits how many copies may exist. Copies split tokens; nobody creates new ones.</td></tr>
+  <tr><td>Buffer</td><td>A node's storage for messages it carries, measured in bytes (e.g. 8,000 B).</td></tr>
+  <tr><td>Eviction</td><td>Deleting a stored copy to make room for a more valuable one.</td></tr>
+  <tr><td>Receipt</td><td>"Message X was delivered." Spreads between nodes so they can stop carrying X.</td></tr>
+  <tr><td>Control exchange</td><td>The small "here is what I have and what I know" chat at the start of each contact. It costs link time, so we charge it.</td></tr>
+  <tr><td>Routing policy</td><td>The decision rule a node uses during a contact: what to send, in what order, how many copies, what to evict.</td></tr>
+  <tr><td>Starvation</td><td>A class of traffic (here, normal) repeatedly loses its chance to be sent because something else always goes first.</td></tr>
+</table>
+
+<!-- ============ 4 ============ -->
+<h2>4. Our research question</h2>
+<div class="box">
+  <div class="box-title">Research question</div>
+  Under intermittent contacts, finite storage, finite bandwidth and imperfect encounter information, can a
+  policy using only <b>locally observable</b> information improve <b>urgent on-time delivery</b> while
+  <b>limiting harm to normal traffic</b> and <b>controlling replication overhead</b>?
+</div>
+<p>In plain words: if some messages are emergencies and others are ordinary, can a device that only knows its own
+history make good choices so emergencies arrive in time, ordinary messages are not abandoned, and the network
+is not flooded with copies?</p>
+<p><b>"Locally observable"</b> is the key restriction. In a simulator it is easy to cheat by peeking at the future
+or at everyone's memory. A real phone cannot. So our policies only see: their own stored messages, their own
+memory of past meetings, and whatever the peer told them at the start of this contact.</p>
+<p><b>Is the idea new?</b> The individual ingredients (encounter history, copy limits, priority scheduling,
+utility-based dropping) are all established. Close prior work includes Krifa et al. (2012) on drop and
+scheduling, Matzakos et al. (2018) on joint scheduling and buffering for different traffic classes, and PRoPHET
+(RFC 6693). Our contribution is a specific combination tested against close competitors under mixed traffic. We do not claim to be the first priority-aware DTN.</p>
+
+<!-- ============ 5 ============ -->
+<h2>5. Why it is hard: the three tensions</h2>
+<div class="two">
+<div>
+<h3>Copies vs cost</h3>
+<p><b>Flooding</b> (give everyone a copy) delivers a lot when resources are plentiful but wastes bandwidth and memory.
+Under tight memory, floods push each other out. <b>One copy only</b> is cheap but slow and fragile. Good methods
+sit in between.</p>
+<h3>Urgent vs normal</h3>
+<p>If urgent always goes first, then on a busy, short contact normal messages may <i>never</i> get sent. That is
+starvation. We want urgency to win most of the time, not every time.</p>
+</div>
+<div>
+<h3>Guessing vs knowing</h3>
+<p>To choose a good relay, a node estimates "how likely is this peer to meet the destination?" from past meetings.
+Those estimates go <b>stale</b> when movement patterns change, and they start at zero (<b>cold start</b>).</p>
+<h3>Talking costs too</h3>
+<p>Nodes must tell each other what they carry and what they know. That chat uses the same short contact. More
+knowledge means less time for actual messages.</p>
+</div>
+</div>
+
+<!-- ============ 6 ============ -->
+<h2 class="page-break">6. How we test ideas: the simulator</h2>
+<p>We cannot deploy hundreds of phones, so we built a <b>discrete-event simulator</b> in Python. It replays a contact
+trace and a list of messages, asks the routing policy what to do at each contact, and executes those decisions
+with realistic constraints. Every method runs on <b>the same engine</b> with the same rules, which is what makes
+the comparison fair.</p>
+
+<figure>
+<svg viewBox="0 0 660 200" width="100%">
+  <defs><marker id="a3" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8z" fill="#5a6473"/></marker></defs>
+  <g font-size="11">
+    <rect x="5" y="25" width="120" height="50" rx="5" fill="#fff" stroke="#1d2430"/><text x="65" y="47" text-anchor="middle" font-weight="700">Contact trace</text><text x="65" y="63" text-anchor="middle" fill="#5a6473">who meets whom, when</text>
+    <rect x="5" y="115" width="120" height="50" rx="5" fill="#fff" stroke="#1d2430"/><text x="65" y="137" text-anchor="middle" font-weight="700">Workload</text><text x="65" y="153" text-anchor="middle" fill="#5a6473">messages to send</text>
+    <rect x="175" y="45" width="170" height="100" rx="6" fill="#eef3ff" stroke="#1d4ed8" stroke-width="1.5"/>
+    <text x="260" y="70" text-anchor="middle" font-weight="700">Engine</text>
+    <text x="260" y="88" text-anchor="middle" fill="#5a6473">exact time, link speed,</text>
+    <text x="260" y="102" text-anchor="middle" fill="#5a6473">buffers, receipts,</text>
+    <text x="260" y="116" text-anchor="middle" fill="#5a6473">control bytes</text>
+    <rect x="200" y="160" width="120" height="34" rx="5" fill="#fff7ed" stroke="#c2410c"/><text x="260" y="181" text-anchor="middle" font-weight="700">Routing policy</text>
+    <line x1="245" y1="146" x2="245" y2="158" stroke="#5a6473" marker-end="url(#a3)"/><line x1="275" y1="158" x2="275" y2="147" stroke="#5a6473" marker-end="url(#a3)"/>
+    <text x="355" y="168" fill="#5a6473">local view in, decisions out</text>
+    <line x1="125" y1="50" x2="172" y2="80" stroke="#5a6473" marker-end="url(#a3)"/><line x1="125" y1="140" x2="172" y2="110" stroke="#5a6473" marker-end="url(#a3)"/>
+    <rect x="395" y="45" width="115" height="100" rx="6" fill="#fff" stroke="#1d2430"/>
+    <text x="452" y="70" text-anchor="middle" font-weight="700">Events &amp;</text><text x="452" y="85" text-anchor="middle" font-weight="700">per-message</text><text x="452" y="100" text-anchor="middle" font-weight="700">outcomes</text>
+    <text x="452" y="120" text-anchor="middle" fill="#5a6473">structured records</text>
+    <line x1="345" y1="95" x2="392" y2="95" stroke="#5a6473" marker-end="url(#a3)"/>
+    <rect x="555" y="20" width="100" height="40" rx="5" fill="#fff" stroke="#1d2430"/><text x="605" y="44" text-anchor="middle">metrics, CSV</text>
+    <rect x="555" y="75" width="100" height="40" rx="5" fill="#fff" stroke="#1d2430"/><text x="605" y="99" text-anchor="middle">report.html</text>
+    <rect x="555" y="130" width="100" height="40" rx="5" fill="#fff" stroke="#1d2430"/><text x="605" y="154" text-anchor="middle">stats, figures</text>
+    <line x1="510" y1="80" x2="552" y2="42" stroke="#5a6473" marker-end="url(#a3)"/><line x1="510" y1="95" x2="552" y2="95" stroke="#5a6473" marker-end="url(#a3)"/><line x1="510" y1="110" x2="552" y2="148" stroke="#5a6473" marker-end="url(#a3)"/>
+  </g>
+</svg>
+<figcaption>Data flow. The policy never sees the trace, the future, or other nodes' memory, only its own local view.</figcaption>
+</figure>
+
+<h3>The rules the engine enforces</h3>
+<table>
+  <tr><th style="width:26%">Rule</th><th>What it means</th><th style="width:28%">Why it matters</th></tr>
+  <tr><td>Exact transfer timing</td><td>Sending S bytes at R bit/s takes 8·S/R seconds. It must finish before the contact ends and before the message expires. Times are exact fractions, not rounded floats.</td><td>Earlier versions let messages "teleport" or use link time from before they existed.</td></tr>
+  <tr><td>Half-duplex links</td><td>A pair of nodes shares one link speed in both directions. Different pairs are independent.</td><td>Stops a contact being used twice. (We do not model radio interference.)</td></tr>
+  <tr><td>Whole messages only</td><td>A transfer cut off by the contact ending is aborted; its bytes are counted as wasted.</td><td>Honest cost accounting.</td></tr>
+  <tr><td>Finite buffers</td><td>Each node has a byte limit. Space is reserved when a transfer starts. If full, the receiver rejects, or evicts according to a rule.</td><td>Makes memory pressure real.</td></tr>
+  <tr><td>Local receipts</td><td>A node learns "X was delivered" only through contacts. Until then it may waste effort on X, and that waste is counted.</td><td>No global "magic delete".</td></tr>
+  <tr><td>Charged control exchange</td><td>At each contact start nodes swap inventory, receipts and estimates. Bytes are charged at declared sizes; by default only what changed since the last meeting (delta encoding).</td><td>Knowledge has a price.</td></tr>
+  <tr><td>Determinism</td><td>Same inputs and seed give identical output; separate random streams for contacts and traffic.</td><td>Results are reproducible and paired.</td></tr>
+</table>
+<p class="small">Important: the simulator is a model. It has no physical radio, no interference between pairs,
+no energy model, and declared rather than measured control-message sizes.</p>
+
+<!-- ============ 7 ============ -->
+<h2>7. The routing methods we compare</h2>
+<p>One baseline is never enough. Each competitor answers a different "is Phoenix better than…?" question.</p>
+<table>
+  <tr><th style="width:21%">Method</th><th>What it does, in one breath</th><th style="width:27%">Question it answers</th></tr>
+  <tr><td><b>Direct</b></td><td>Only ever hands a message to its destination. Never uses relays.</td><td>Lower bound: what if no one helps?</td></tr>
+  <tr><td><b>Epidemic</b></td><td>Gives a copy of everything to everyone it meets.</td><td>Flooding: high delivery, maximum cost.</td></tr>
+  <tr><td><b>Spray-and-Wait</b></td><td>Starts with L copies (tokens), halves them at each hand-off, then waits to meet the destination.</td><td>Classic fixed copy limit.</td></tr>
+  <tr><td><b>PRoPHET</b></td><td>Keeps a "delivery predictability" score per destination from meeting history and forwards to peers with a better score.</td><td>Classic history-based routing.</td></tr>
+  <tr><td><b>Priority-Epidemic</b></td><td>Epidemic, but sends urgent first and evicts lower priority when full.</td><td>Naive priority: "just sort by priority".</td></tr>
+  <tr><td><b>Comparator A</b><br><span class="small">priority_spray_wait</span></td><td>Spray-and-Wait with more tokens for urgent messages (2 / 4 / 8 by class) and priority send order.</td><td>Priority-aware fixed copies. Simplified, literature-inspired.</td></tr>
+  <tr><td><b>Comparator B</b><br><span class="small">utility_drop</span></td><td>Scores each message by "how much would one more copy raise delivery chance", weighted by class. Sends and evicts by that score.</td><td>Closest to Krifa 2012 / Matzakos 2018. Simplified.</td></tr>
+  <tr><td><b>Phoenix</b></td><td>Our method (next section).</td><td>The proposal.</td></tr>
+  <tr><td><b>4 Phoenix ablations</b></td><td>Phoenix with one part switched off: no relay estimates, fixed copies, no fairness credit, shared eviction.</td><td>Which part actually helps?</td></tr>
+</table>
+<p class="small">"Simplified" means our comparators use only locally estimated statistics, not the network-wide
+statistics of the papers, so they are not reproductions of the published methods.</p>
+
+<!-- ============ 8 ============ -->
+<h2 class="page-break">8. Phoenix in detail</h2>
+<p>Phoenix runs on every node. Its decisions break down into four parts, each of which can be switched off and tested on its own.</p>
+
+<figure>
+<svg viewBox="0 0 660 150" width="100%">
+  <g font-size="11">
+    <rect x="5" y="15" width="150" height="120" rx="6" fill="#eef3ff" stroke="#1d4ed8"/>
+    <text x="80" y="38" text-anchor="middle" font-weight="700">1. Who is a</text><text x="80" y="52" text-anchor="middle" font-weight="700">good relay?</text>
+    <text x="80" y="76" text-anchor="middle" fill="#5a6473">encounter estimates</text><text x="80" y="90" text-anchor="middle" fill="#5a6473">from past meetings,</text><text x="80" y="104" text-anchor="middle" fill="#5a6473">discounted if stale</text>
+    <rect x="170" y="15" width="150" height="120" rx="6" fill="#f0fdf4" stroke="#15803d"/>
+    <text x="245" y="38" text-anchor="middle" font-weight="700">2. How many</text><text x="245" y="52" text-anchor="middle" font-weight="700">copies?</text>
+    <text x="245" y="76" text-anchor="middle" fill="#5a6473">token budget set at</text><text x="245" y="90" text-anchor="middle" fill="#5a6473">source from priority,</text><text x="245" y="104" text-anchor="middle" fill="#5a6473">deadline, congestion</text>
+    <rect x="335" y="15" width="150" height="120" rx="6" fill="#fff7ed" stroke="#c2410c"/>
+    <text x="410" y="38" text-anchor="middle" font-weight="700">3. What goes</text><text x="410" y="52" text-anchor="middle" font-weight="700">first?</text>
+    <text x="410" y="76" text-anchor="middle" fill="#5a6473">urgency × relay gain</text><text x="410" y="90" text-anchor="middle" fill="#5a6473">÷ size, plus a credit</text><text x="410" y="104" text-anchor="middle" fill="#5a6473">for waiting normal msgs</text>
+    <rect x="500" y="15" width="150" height="120" rx="6" fill="#faf5ff" stroke="#7e22ce"/>
+    <text x="575" y="38" text-anchor="middle" font-weight="700">4. What to drop</text><text x="575" y="52" text-anchor="middle" font-weight="700">when full?</text>
+    <text x="575" y="76" text-anchor="middle" fill="#5a6473">evict strictly lower-</text><text x="575" y="90" text-anchor="middle" fill="#5a6473">value copies, only if</text><text x="575" y="104" text-anchor="middle" fill="#5a6473">enough space frees up</text>
+  </g>
+</svg>
+<figcaption>The four parts of Phoenix. The ablations turn off part 1, 2, 3 (credit only) or 4.</figcaption>
+</figure>
+
+<h3>Part 1: who is a good relay? (encounter estimates)</h3>
+<p>Each node keeps a score <span class="mono">P(me, X)</span> between 0 and 1 for every destination X: "how good am I at
+reaching X?". The scores work like PRoPHET's:</p>
+<ul>
+  <li><b>When I meet X</b>, my score rises: <span class="mono">P ← P + (1 − P)·p_init</span>.</li>
+  <li><b>As time passes</b>, all scores decay (multiplied by γ per time unit), so old meetings count less.</li>
+  <li><b>Transitivity:</b> if I meet B, and B says it is good at reaching C, my score for C rises a little.
+      Phoenix discounts this by the <b>age of B's advertisement</b>: <span class="mono">F = exp(−age / τ)</span>.
+      Old news counts less.</li>
+</ul>
+<p>Phoenix only forwards to a relay whose (freshness-discounted) score for the destination is above a minimum and
+<b>better than mine by a margin</b>. Handing the message straight to its destination is always allowed. At cold
+start (no history) Phoenix trusts no unknown relay. These scores are heuristics, not real probabilities.</p>
+
+<h3>Part 2: how many copies? (adaptive tokens)</h3>
+<p>When a message is created, its source picks a copy budget:</p>
+<div class="eq">tokens = clamp( base + priority × bonus + deadline_bonus − congestion_penalty , 1 , max )</div>
+<ul>
+  <li><b>Priority bonus:</b> urgent messages get more copies.</li>
+  <li><b>Deadline bonus:</b> if the TTL is short compared with how often this node usually meets peers (measured
+      locally as an average gap), add copies.</li>
+  <li><b>Congestion penalty:</b> if this node's own backlog is large, use fewer copies.</li>
+</ul>
+<p>A relay hand-off sends half the tokens and keeps the rest; a single remaining token can only go to the destination.
+So <span class="mono">tokens_sent + tokens_kept = tokens_before</span>. Copies are never created from nothing, which our tests check.</p>
+
+<h3>Part 3: what goes first? (scheduling and fairness credit)</h3>
+<p>A contact has limited time, so Phoenix ranks candidate messages by a score per byte:</p>
+<div class="eq">urgency U = 0.10 + 0.45·(priority/2) + 0.45·exp(−remaining_TTL / horizon)<br>
+score S = ( U·(0.5 + 0.5·B) + w·Q ) / √(size / reference_size)</div>
+<ul>
+  <li><b>B</b> = how much better the peer is than me at reaching the destination (1 for the destination itself).</li>
+  <li><b>Q</b> = a <b>fairness credit</b> for normal messages. Every time a normal message is held back while urgent
+      traffic is served, it earns a bit of credit (capped). Being sent resets it. This is the anti-starvation idea.</li>
+  <li><b>w</b> = the credit weight. Tuning chose <b>w = 0.05</b> (small).</li>
+  <li>Dividing by √size favours small messages a little, since they use less contact time.</li>
+</ul>
+
+<h3>Part 4: what to drop? (joint eviction)</h3>
+<p>If the receiver is full, Phoenix computes a value for each stored copy,
+<span class="mono">V = 0.65·(priority/2) + 0.35·exp(−remaining_TTL/horizon)</span>, and evicts only copies
+<b>strictly less valuable</b> than the incoming one, lowest first. If it cannot free enough room, it evicts
+nothing and the transfer is refused.</p>
+
+<div class="box warn">
+  <div class="box-title">A bug we found and fixed (PR #23)</div>
+  An earlier version multiplied a node's <i>own</i> score by a confidence factor but not the peer's, so a node could
+  rate itself below a weaker peer and forward pointlessly. Nodes also stored and advertised a score for
+  <i>themselves</i>, wasting control bytes. Both were fixed, and tuning and evaluation were re-run on the fixed code.
+</div>
+
+<!-- ============ 9 ============ -->
+<h2 class="page-break">9. Test scenarios</h2>
+<p>Each scenario creates a specific kind of pressure. More nodes alone does not make a test meaningful, so each
+has a stated purpose. Five are synthetic contact patterns we designed. One is a <b>real</b> recorded dataset.</p>
+<table>
+  <tr><th style="width:20%">Scenario</th><th class="n" style="width:7%">Nodes</th><th>Set-up</th><th style="width:28%">What it tests</th></tr>
+  <tr><td>community_ferry</td><td class="n">12</td><td>Two groups of five plus two travelling "ferry" relays that bridge them.</td><td>Store-carry-forward through ferries.</td></tr>
+  <tr><td>hub_bottleneck</td><td class="n">16</td><td>15 leaves visit one hub; contacts are 1.5 s at 8 kbit/s (fits about 1,500 bytes).</td><td>Contact time is the bottleneck: who gets sent?</td></tr>
+  <tr><td>relay_corridor</td><td class="n">20</td><td>Four groups in a chain, linked by staggered gateways.</td><td>Many hops in the right time order.</td></tr>
+  <tr><td>changing_contacts</td><td class="n">12</td><td>A hub, ten leaves and a new relay; at 450 s half the leaves switch to the new relay.</td><td>Do stale estimates recover?</td></tr>
+  <tr><td>random_communities</td><td class="n">20</td><td>Four groups; random meetings (often inside groups, rarely across). Contacts change per seed.</td><td>Random, not scripted, mobility.</td></tr>
+  <tr><td>partitioned</td><td class="n">10</td><td>Two groups that never meet. Half the messages cross the gap.</td><td>Negative control: cross-group delivery must be 0.</td></tr>
+  <tr><td>hs2013 (real)</td><td class="n">312</td><td>SocioPatterns High School 2013: face-to-face sensor contacts of students, first 5-hour school block, 10,539 contacts. We assign 250 kbit/s.</td><td>Real human contact patterns.</td></tr>
+</table>
+<p class="small">The real dataset is licensed CC BY-NC-SA, so it is not committed. A script downloads it and verifies its
+SHA-256 hash. Proximity is evidence of a contact, not a measured bandwidth; the 250 kbit/s is our assumption.</p>
+
+<!-- ============ 10 ============ -->
+<h2>10. How we ran the experiments fairly</h2>
+<ol>
+  <li><b>Paired runs.</b> For each seed, every method gets the <b>identical</b> contacts and messages. Differences
+      between methods therefore come from the method, not from luck.</li>
+  <li><b>Separate tuning and evaluation seeds.</b> Each tunable method got one parameter and a 4–5 value grid,
+      tuned on seeds 1–5. Evaluation uses seeds 101–120, which tuning never saw. The chosen settings are frozen in
+      <span class="mono">configs/frozen-policies.json</span>. Equal effort for everyone, Phoenix included.</li>
+  <li><b>20 seeds per setting</b>, not one lucky run.</li>
+  <li><b>Uncertainty.</b> For each comparison we compute the per-seed difference (Phoenix minus competitor), then a
+      <b>95% bootstrap confidence interval</b> (resample the 20 seeds 10,000 times). If the interval excludes zero,
+      we call the difference real. We also count seeds where Phoenix was better / tied / worse.</li>
+  <li><b>Ablations</b> remove one Phoenix part at a time.</li>
+  <li><b>Sweeps:</b> buffer size (unlimited → 2,000 B) and urgent share (10%, 30%, 50%).</li>
+  <li><b>Sanity checks:</b> an offline "oracle" computes which messages had <i>any</i> path through time
+      (ignoring queues and memory). This is an optimistic upper bound for diagnostics only. Policies never see
+      it, and no delivery may happen without such a path.</li>
+</ol>
+
+<div class="box">
+  <div class="box-title">What is a bootstrap interval, simply?</div>
+  We have 20 numbers (one difference per seed). We repeatedly draw 20 of them at random <i>with replacement</i>
+  and average them, 10,000 times. The middle 95% of those averages is the interval. Narrow intervals mean the
+  result is consistent across seeds.
+</div>
+
+<!-- ============ 11 ============ -->
+<h2>11. What we measure</h2>
+<table>
+  <tr><th style="width:30%">Metric</th><th>Definition and why</th></tr>
+  <tr><td><b>On-time ratio per class</b></td><td>Delivered before expiry ÷ <b>all</b> messages offered in that class. Hard or impossible messages stay in the denominator, so nothing is hidden.</td></tr>
+  <tr><td>Normal starved ratio</td><td>Share of normal messages that had eligible chances to be sent but were repeatedly passed over. Measures harm to normal traffic.</td></tr>
+  <tr><td>Bytes per delivery</td><td>Payload + control + wasted bytes, divided by deliveries. Cost of the method.</td></tr>
+  <tr><td>Transfers</td><td>Completed, aborted, redundant (already delivered) and rejected, counted separately.</td></tr>
+  <tr><td>Buffer events</td><td>Occupancy over time, rejections and evictions with a reason code.</td></tr>
+  <tr><td>Delay (conditional)</td><td>Time to delivery for delivered messages only. A method that delivers only easy messages looks fast, so this is never a headline.</td></tr>
+</table>
+<p>When a metric is undefined (for example average delay with zero deliveries), we show <b>N/A</b>, never 0.</p>
+
+<!-- ============ 12 ============ -->
+<h2 class="page-break">12. What we found</h2>
+RESULTS_SECTION
+
+<!-- ============ 13 ============ -->
+<h2>13. What we can and cannot claim</h2>
+<div class="two">
+<div class="box ok" style="margin-top:0">
+  <div class="box-title">Supported (within our model)</div>
+  CLAIMS_SUPPORTED
+</div>
+<div class="box warn" style="margin-top:0">
+  <div class="box-title">Not supported / not claimed</div>
+  CLAIMS_NOT
+</div>
+</div>
+<h3>Model limitations</h3>
+<ul>
+  <li>Simulation only. No real radios, no interference between pairs, no energy model, no BLE/Wi-Fi measurements.</li>
+  <li>Control-message sizes are declared, not measured; refused offers are not charged.</li>
+  <li>One real trace only (one school, five hours); its link speed and message workload are our assumptions.</li>
+  <li>Comparators A and B are simplified versions of published ideas, not reproductions.</li>
+  <li>In generated workloads, priority and TTL are tied (urgent always has the shortest TTL).</li>
+  <li>Seeds vary the messages; only random_communities also varies the contacts.</li>
+</ul>
+
+<!-- ============ 14 ============ -->
+<h2>14. The software and how to run it</h2>
+<table>
+  <tr><th style="width:34%">Folder (<span class="mono">src/phoenix/</span>)</th><th>Contents</th></tr>
+  <tr><td><span class="mono">core/</span></td><td>Real message format, framing, SQLite storage, TCP transport (a live loopback demo, separate from the simulator).</td></tr>
+  <tr><td><span class="mono">routing/</span></td><td>All policies: direct, epidemic, spray_wait, prophet, priority_epidemic, priority_spray_wait, utility_drop, phoenix.</td></tr>
+  <tr><td><span class="mono">simulator/</span></td><td>Engine, transfers, buffers, control exchange, scenarios, workload and trace import, offline diagnostics, CLI.</td></tr>
+  <tr><td><span class="mono">experiments/</span></td><td>Metrics, result bundles, HTML report template, paired evaluation driver, tuning, figures, report generator.</td></tr>
+  <tr><td><span class="mono">tests/</span></td><td>306 automated tests: timing, causality, buffers, tokens, receipts, policies, artifacts.</td></tr>
+  <tr><td><span class="mono">docs/</span></td><td>Method, resource model, comparators, tuning, real trace, results report.</td></tr>
+</table>
+<p><b>Live demo:</b> <span class="mono">scripts/demo.sh</span> runs the real-TCP store-carry-forward demo, then Phoenix
+against its competitors on the hub (normal and 50% urgent load), and opens the browser report. One seed,
+so it illustrates; the 20-seed numbers in Section 12 are the evidence.</p>
+<pre>uv sync --locked                                   # install exact dependencies
+uv run pytest -q                                   # run all tests
+uv run python -m phoenix.simulator.runner --list-scenarios
+uv run python -m phoenix.simulator.runner --scenario hub_bottleneck --policy phoenix \
+    --seed 42 --buffer-bytes 8000 --output-dir results/demo     # then open results/demo/report.html
+uv run python -m phoenix.simulator.runner --scenario hub_bottleneck --policy @configs/frozen-policies.json \
+    --seed 101 --buffer-bytes 8000 --output-dir results/all-policies     # every method, one report
+uv run python -m phoenix.experiments.evaluate --scenario hub_bottleneck --seeds 101-120 \
+    --buffer-bytes 8000 --policies @configs/frozen-policies.json --output-dir results/eval/hub</pre>
+<p><b>The browser report</b> (<span class="mono">report.html</span>) opens offline. It has a policy selector,
+a contact-replay slider over a schematic graph (positions are not physical movement), message search
+and filters, each message's path, a searchable event log, and raw data downloads.</p>
+
+<!-- ============ 15 ============ -->
+<h2>15. Who did what, and what is left</h2>
+<table>
+  <tr><th style="width:16%">Role</th><th>Work</th></tr>
+  <tr><td>Person 1</td><td>Simulator resource model: finite buffers and eviction, node-local receipts, charged and delta-encoded control exchange, baseline snapshot, integration fixes (including the PR #23 Phoenix fix), the post-fix re-run and the live demo script.</td></tr>
+  <tr><td>Person 2</td><td>The Phoenix policy, its configuration and ablation switches, method document.</td></tr>
+  <tr><td>Person 3</td><td>Comparators, paired evaluation driver, tuning, real-trace import, figures, results report.</td></tr>
+  <tr><td>Person 4</td><td>Demo walkthrough and backup material.</td></tr>
+</table>
+<h3>Open work</h3>
+<ul>
+  NEXT_STEPS
+  <li>Live integration: the TCP demo still uses scripted choices, not Phoenix decisions.</li>
+  <li>Paper-style write-up with a closer literature comparison.</li>
+</ul>
+
+<!-- ============ APPENDIX ============ -->
+<h2 class="page-break">Appendix: formulas and frozen settings</h2>
+<table>
+  <tr><th style="width:30%">Quantity</th><th>Formula / value</th></tr>
+  <tr><td>Serialization time</td><td class="mono">8 × size_bytes / rate_bps seconds</td></tr>
+  <tr><td>Expired</td><td class="mono">now ≥ created + TTL</td></tr>
+  <tr><td>Encounter update</td><td class="mono">P ← P + (1 − P)·p_init</td></tr>
+  <tr><td>Aging</td><td class="mono">P ← P·γ^(elapsed units)</td></tr>
+  <tr><td>Transitive update</td><td class="mono">P(a,c) ← P(a,c) + (1 − P(a,c))·P(a,b)·P(b,c)·β·F</td></tr>
+  <tr><td>Freshness</td><td class="mono">F = exp(−advertisement_age / τ)</td></tr>
+  <tr><td>Phoenix urgency</td><td class="mono">U = 0.10 + 0.45·(prio/2) + 0.45·exp(−TTL_left / horizon)</td></tr>
+  <tr><td>Phoenix send score</td><td class="mono">S = (U·(0.5 + 0.5·B) + w·Q) / √(size / ref)</td></tr>
+  <tr><td>Phoenix eviction value</td><td class="mono">V = 0.65·(prio/2) + 0.35·exp(−TTL_left / horizon)</td></tr>
+  <tr><td>Comparator B utility</td><td class="mono">U = w_class·(1 − min(n,N−1)/(N−1))·λ·R·exp(−λ·n·R)</td></tr>
+  <tr><td>Tuning objective</td><td>mean of urgent and normal on-time ratio, averaged over 5 scenarios × seeds 1–5</td></tr>
+</table>
+<h3>Frozen configuration (after re-tuning on the fixed code)</h3>
+<table>
+  <tr><th>Policy</th><th>Parameter</th><th class="n">Default</th><th class="n">Chosen</th></tr>
+  <tr><td>phoenix (and ablations)</td><td>normal_credit_weight</td><td class="n">0.35</td><td class="n">0.05</td></tr>
+  <tr><td>spray_wait</td><td>initial_tokens</td><td class="n">4</td><td class="n">8</td></tr>
+  <tr><td>prophet</td><td>p_init</td><td class="n">0.75</td><td class="n">0.65</td></tr>
+  <tr><td>priority_spray_wait (A)</td><td>urgent_tokens</td><td class="n">8</td><td class="n">32</td></tr>
+  <tr><td>utility_drop (B)</td><td>urgent_weight</td><td class="n">4</td><td class="n">2</td></tr>
+</table>
+<p class="small">Reference setting for the main evaluation: 8,000-byte buffers per node, reject-when-full shared rule,
+compact control exchange. Sources: <span class="mono">docs/phoenix-method.md</span>, <span class="mono">docs/comparators.md</span>,
+<span class="mono">docs/tuning.md</span>, <span class="mono">docs/results-report.md</span>.</p>
+</body>
+</html>
