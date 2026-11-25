@@ -63,8 +63,9 @@ with `python -m phoenix.simulator.trace_import` and evaluated with `--trace`.
 
 Larger scenarios expose these assumptions; they do not make this a radio or mobility simulator.
 The report keeps those limitations visible. [AGENTS.md](AGENTS.md) defines the remaining Milestone 2
-work, research comparisons, test gates, and acceptable claims. The adaptive Phoenix policy remains
-future work; `--policy all` currently runs the four implemented baselines.
+work, research comparisons, test gates, and acceptable claims. Phoenix runs with `--policy phoenix`;
+`--policy all` runs the four classic baselines. Multi-seed comparisons of all policies use
+`python -m phoenix.experiments.evaluate` (see [docs/results-report.md](docs/results-report.md)).
 
 ```bash
 uv sync --locked
