@@ -383,3 +383,43 @@ def test_driver_rejects_invalid_knob_combinations_before_running(tmp_path):
             ]
         )
     assert not any(tmp_path.iterdir())
+
+
+def test_service_metrics_count_shares_deferrals_and_starvation():
+    messages = [
+        _message("u1", 2, "delivered", delay=1.0),
+        _message("n1", 1, "expired"),
+        _message("n2", 1, "delivered", delay=2.0),
+        _message("n3", 1, "pending"),
+    ]
+    events = [
+        {"type": "transfer_started", "priority": 2, "deferred": [["n1", 1], ["n2", 1]]},
+        {"type": "transfer_completed", "priority": 2, "bytes": 300},
+        {"type": "transfer_started", "priority": 2, "deferred": [["n1", 1]]},
+        {"type": "transfer_started", "priority": 1, "deferred": [["n1", 1], ["n2", 1]]},
+        {"type": "transfer_completed", "priority": 1, "bytes": 100},
+    ]
+    row = run_outcomes({**_run(messages), "events": events}, starvation_deferrals=3)
+    assert row["urgent_service_share"] == pytest.approx(0.75)
+    assert row["normal_service_share"] == pytest.approx(0.25)
+    assert row["low_service_share"] == 0.0
+    assert row["normal_deferrals"] == 5
+    # Only the deferrals while an urgent message held the link count as "by higher priority".
+    assert row["normal_deferrals_by_higher_priority"] == 3
+    # Per offered normal message: n1=3, n2=2, n3=0.
+    assert row["normal_mean_deferrals"] == pytest.approx(5 / 3)
+    assert row["normal_max_deferrals"] == 3
+    # n1 reached the threshold and expired; n2 reached 2 (< 3) and was delivered anyway.
+    assert row["normal_starved"] == 1
+    assert row["normal_starved_ratio"] == pytest.approx(1 / 3)
+    assert row["low_mean_deferrals"] is None  # no low messages offered
+    assert row["starvation_threshold_deferrals"] == 3
+
+
+def test_service_metrics_are_unavailable_for_events_without_deferral_data():
+    messages = [_message("n1", 1, "expired")]
+    events = [{"type": "transfer_started", "priority": 1}]
+    row = run_outcomes({**_run(messages), "events": events})
+    assert row["normal_deferrals"] is None
+    assert row["normal_starved_ratio"] is None
+    assert row["normal_service_share"] is None  # no completed bytes at all

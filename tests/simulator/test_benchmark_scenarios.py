@@ -12,7 +12,11 @@ from phoenix.simulator.workload import WorkloadItem
 def test_scenario_is_reproducible_and_uses_its_contact_nodes(name):
     scenario = build_scenario(name, seed=7)
     assert scenario == build_scenario(name, seed=7)
-    assert scenario.contacts == build_scenario(name, seed=8).contacts
+    if name == "random_communities":
+        # The stochastic family draws contacts from its own seeded stream by design.
+        assert scenario.contacts != build_scenario(name, seed=8).contacts
+    else:
+        assert scenario.contacts == build_scenario(name, seed=8).contacts
     assert scenario.workload != build_scenario(name, seed=8).workload
     windows = contact_windows(scenario.contacts)
     nodes = {node for window in windows for node in (window.a, window.b)}

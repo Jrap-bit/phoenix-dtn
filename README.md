@@ -52,6 +52,11 @@ uv run python -m phoenix.experiments.evaluate --scenario hub_bottleneck --seeds 
 uv run python -m phoenix.experiments.figures results/eval/pilot --output-dir results/figures/pilot
 ```
 
+The Milestone 2 results (tuned comparators, 20 seeds, six contact families including the
+measured SocioPatterns trace, ablations, sweeps and a discussion that reports where Phoenix loses)
+are in [docs/results-report.md](docs/results-report.md); the frozen configuration comes from
+[docs/tuning.md](docs/tuning.md) and the trace from [docs/real-trace.md](docs/real-trace.md).
+
 Workload knobs (`--urgent-share`, `--burst-count`, `--burst-start`, `--burst-duration`,
 `--change-time`) work in both the runner and the driver. Measured contact traces are converted
 with `python -m phoenix.simulator.trace_import` and evaluated with `--trace`.

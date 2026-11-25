@@ -7,7 +7,7 @@ import heapq
 import logging
 import math
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 from fractions import Fraction
 from itertools import count
 from pathlib import Path
@@ -26,6 +26,10 @@ from phoenix.routing import (
     RoutingPolicy,
     SprayAndWait,
 )
+from phoenix.routing.priority_epidemic import PriorityEpidemicRouting
+from phoenix.routing.priority_spray import PrioritySprayAndWait, PrioritySprayConfig
+from phoenix.routing.prophet import ProphetConfig
+from phoenix.routing.utility_drop import UtilityDropConfig, UtilityDropRouting
 from phoenix.simulator.buffers import NodeBuffer, buffer_rule
 from phoenix.simulator.contacts import ContactEvent, ContactEventType, load_contact_trace
 from phoenix.simulator.control import (
@@ -55,6 +59,8 @@ __all__ = [
     "SimulationReceipt",
     "SimulationRunner",
     "create_routing_policy",
+    "parse_policy",
+    "policy_parameters",
 ]
 
 
@@ -92,13 +98,36 @@ PHOENIX_VARIANTS: dict[str, PhoenixConfig] = {
     "phoenix_shared_eviction": PhoenixConfig(use_joint_eviction=False),
 }
 
-_POLICY_FACTORIES: dict[str, Callable[[], RoutingPolicy]] = {
-    "direct": DirectDelivery,
-    "epidemic": EpidemicRouting,
-    "spray_wait": SprayAndWait,
-    "prophet": ProphetRouting,
+
+@dataclass(frozen=True)
+class _PolicySpec:
+    """How to build one named policy and which parameters it accepts."""
+
+    defaults: dict[str, Any]
+    build: Callable[[dict[str, Any]], RoutingPolicy]
+
+
+def _config_spec(config: Any, build: Callable[[Any], RoutingPolicy]) -> _PolicySpec:
+    return _PolicySpec(asdict(config), lambda params: build(replace(config, **params)))
+
+
+_POLICY_SPECS: dict[str, _PolicySpec] = {
+    "direct": _PolicySpec({}, lambda _: DirectDelivery()),
+    "epidemic": _PolicySpec({}, lambda _: EpidemicRouting()),
+    "spray_wait": _PolicySpec(
+        {"initial_tokens": 4}, lambda p: SprayAndWait(initial_tokens=p["initial_tokens"])
+    ),
+    "prophet": _config_spec(ProphetConfig(), lambda c: ProphetRouting(config=c)),
+    # Naive priority baseline: Epidemic + strict priority order + evict_lower_priority.
+    "priority_epidemic": _PolicySpec({}, lambda _: PriorityEpidemicRouting()),
+    # Comparator A (simplified): class-dependent Spray-and-Wait budgets, priority order.
+    "priority_spray_wait": _config_spec(
+        PrioritySprayConfig(), lambda c: PrioritySprayAndWait(config=c)
+    ),
+    # Comparator B (simplified): class-weighted marginal-utility scheduling and drop.
+    "utility_drop": _config_spec(UtilityDropConfig(), lambda c: UtilityDropRouting(config=c)),
     **{
-        name: (lambda config=config: PhoenixRouting(config=config))
+        name: _config_spec(config, lambda c: PhoenixRouting(config=c))
         for name, config in PHOENIX_VARIANTS.items()
     },
 }
@@ -108,18 +137,59 @@ _POLICY_ALIASES = {
     "spray_and_wait": "spray_wait",
     "prophet_routing": "prophet",
 }
-SUPPORTED_POLICIES = tuple(_POLICY_FACTORIES)
+SUPPORTED_POLICIES = tuple(_POLICY_SPECS)
+
+
+def _coerce(name: str, raw: str, default: Any) -> Any:
+    if isinstance(default, bool):
+        if raw.lower() in {"true", "1", "yes"}:
+            return True
+        if raw.lower() in {"false", "0", "no"}:
+            return False
+        raise ValueError(f"Parameter {name!r} expects true/false, got {raw!r}.")
+    if isinstance(default, int):
+        return int(raw)
+    if isinstance(default, float):
+        return float(raw)
+    return raw
+
+
+def parse_policy(name: str) -> tuple[str, dict[str, Any]]:
+    """Split ``base:key=value:key=value`` into a canonical base name and typed overrides."""
+    base, *assignments = name.strip().split(":")
+    key = base.lower().replace("-", "_")
+    key = _POLICY_ALIASES.get(key, key)
+    if key not in _POLICY_SPECS:
+        raise ValueError(
+            f"Unknown routing policy: '{name}'. Supported: {', '.join(SUPPORTED_POLICIES)}"
+        )
+    defaults = _POLICY_SPECS[key].defaults
+    overrides: dict[str, Any] = {}
+    for assignment in assignments:
+        if "=" not in assignment:
+            raise ValueError(f"Policy parameter {assignment!r} in {name!r} must be key=value.")
+        param, raw = (part.strip() for part in assignment.split("=", 1))
+        if param not in defaults:
+            known = ", ".join(defaults) or "none"
+            raise ValueError(f"Policy {key!r} has no parameter {param!r} (known: {known}).")
+        try:
+            overrides[param] = _coerce(param, raw, defaults[param])
+        except ValueError as exc:
+            raise ValueError(f"Invalid value for {key}.{param}: {exc}") from exc
+    return key, overrides
+
+
+def policy_parameters(name: str) -> dict[str, Any]:
+    """Every parameter of the named policy (defaults plus overrides), for run provenance."""
+    key, overrides = parse_policy(name)
+    return {**_POLICY_SPECS[key].defaults, **overrides}
 
 
 def create_routing_policy(name: str) -> RoutingPolicy:
-    key = name.lower().replace("-", "_")
-    key = _POLICY_ALIASES.get(key, key)
-    try:
-        return _POLICY_FACTORIES[key]()
-    except KeyError as exc:
-        raise ValueError(
-            f"Unknown routing policy: '{name}'. Supported: {', '.join(SUPPORTED_POLICIES)}"
-        ) from exc
+    """Build a policy from ``name`` or ``name:key=value:...`` (e.g. ``spray_wait:initial_tokens=8``)."""
+    key, overrides = parse_policy(name)
+    spec = _POLICY_SPECS[key]
+    return spec.build({**spec.defaults, **overrides})
 
 
 class SimulationRunner:
@@ -638,7 +708,7 @@ class SimulationRunner:
                 decisions = self._get_policy_for_node(source).select_transfers(
                     LocalState(source, pending), view, len(pending), self.current_time
                 )
-                for decision in decisions:
+                for index, decision in enumerate(decisions):
                     message = self.node_buffers[source].get(decision.message_id)
                     if (
                         message is None
@@ -672,10 +742,40 @@ class SimulationRunner:
                         planned_wire_bits=transfer.wire_bits,
                         admission=plan.reason,
                         planned_evictions=list(plan.victims),
+                        deferred=self._deferred_decisions(
+                            source, target, decisions[index + 1 :], locked
+                        ),
                     )
                     break
                 if contact.busy_transfer is not None:
                     break
+
+    def _deferred_decisions(
+        self, source: str, target: str, remaining: list, locked: Any
+    ) -> list[list[Any]]:
+        """Policy-selected messages passed over because the link went to a higher-ranked one.
+
+        A deferral is counted only for a message the policy itself selected for this peer and
+        that was still sendable at this instant (held, unexpired, not locked, not already in
+        flight on this pair). Receiver admission is not evaluated, so a deferred message might
+        have been refused anyway. Each entry is ``[message_id, priority]``.
+        """
+        deferred: list[list[Any]] = []
+        seen: set[str] = set()
+        for decision in remaining:
+            message_id = decision.message_id
+            message = self.node_buffers[source].get(message_id)
+            if (
+                message is None
+                or message_id in seen
+                or message_id in locked
+                or self._clock >= self.message_expiries[message_id]
+                or not self.transfer_engine.available(source, target, message_id)
+            ):
+                continue
+            seen.add(message_id)
+            deferred.append([message_id, message.priority])
+        return deferred
 
     def _emit_transfer(self, kind: str, transfer: InFlightTransfer, **details: Any) -> None:
         self._emit(

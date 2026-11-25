@@ -21,6 +21,8 @@ from typing import Any
 PRIORITY_CLASSES: dict[int, str] = {0: "low", 1: "normal", 2: "urgent"}
 # Admission-refusal reasons the engine emits on ``transfer_rejected`` events (engine.py).
 REJECTION_REASONS = ("buffer_full", "duplicate", "exceeds_capacity", "receipt_known")
+# A message deferred this many times and not delivered on time counts as starved (configurable).
+DEFAULT_STARVATION_DEFERRALS = 5
 
 
 def percentile(sorted_values: list[float], fraction: float) -> float | None:
@@ -93,7 +95,12 @@ def _phase_ratios(messages: list[dict], split_time: float) -> dict[str, Any]:
     return row
 
 
-def run_outcomes(run: dict, *, split_time: float | None = None) -> dict[str, Any]:
+def run_outcomes(
+    run: dict,
+    *,
+    split_time: float | None = None,
+    starvation_deferrals: int = DEFAULT_STARVATION_DEFERRALS,
+) -> dict[str, Any]:
     """Flat metric row for one policy run (one seed, one setting).
 
     ``run`` is the dictionary returned by ``phoenix.experiments.results.build_policy_result``.
@@ -118,6 +125,14 @@ def run_outcomes(run: dict, *, split_time: float | None = None) -> dict[str, Any
 
     row: dict[str, Any] = _message_counts("", messages)
     row["late_deliveries"] = sum(not _is_on_time(m) for m in delivered)
+    # Offline oracle diagnostics (never policy inputs). A delivery without even a relaxed
+    # temporal path would be an engine bug, so this must always be 0. The reachable ratio is an
+    # optimistic upper bound that ignores queues, buffers and control traffic.
+    if messages and "relaxed_reachable" in messages[0]:
+        row["delivered_without_relaxed_path"] = sum(not m["relaxed_reachable"] for m in delivered)
+        row["relaxed_reachable_ratio"] = _ratio(
+            sum(bool(m["relaxed_reachable"]) for m in messages), len(messages)
+        )
     for priority, name in PRIORITY_CLASSES.items():
         row.update(_message_counts(f"{name}_", [m for m in messages if m["priority"] == priority]))
 
@@ -159,6 +174,79 @@ def run_outcomes(run: dict, *, split_time: float | None = None) -> dict[str, Any
     if run.get("events") is not None:
         for reason in sorted(reasons):
             row[f"rejected_{reason}"] = reasons[reason]
+    if run.get("events") is not None:
+        row.update(_service_metrics(messages, run["events"], starvation_deferrals))
     if split_time is not None:
         row.update(_phase_ratios(messages, split_time))
+    return row
+
+
+def _service_metrics(
+    messages: list[dict], events: list[dict], starvation_deferrals: int
+) -> dict[str, Any]:
+    """Class service shares, deferrals and a starvation indicator from structured events.
+
+    * Service bytes: payload bytes of completed transfers (relay and final hops) per class;
+      the share is over all classes. It measures local forwarding service, not delivery.
+    * A deferral is one ``deferred`` entry on a ``transfer_started`` event: the policy selected
+      the message and it was still sendable, but the link went to a higher-ranked message.
+      A message can be deferred many times. ``deferrals_by_higher_priority`` counts deferrals
+      where the message that got the link had a strictly higher priority.
+    * Starved: an offered message deferred at least ``starvation_deferrals`` times that was not
+      delivered on time. The ratio is over all offered messages of the class.
+
+    Returns ``None`` values when the events carry no deferral information (older bundles).
+    """
+    starts = [e for e in events if e.get("type") == "transfer_started"]
+    available = all("deferred" in e for e in starts)
+    service: dict[str, float] = {name: 0.0 for name in PRIORITY_CLASSES.values()}
+    deferrals: dict[str, int] = {name: 0 for name in PRIORITY_CLASSES.values()}
+    by_higher: dict[str, int] = {name: 0 for name in PRIORITY_CLASSES.values()}
+    per_message: dict[str, int] = {}
+    for event in events:
+        if event.get("type") == "transfer_completed":
+            name = PRIORITY_CLASSES.get(int(event.get("priority", 1)))
+            if name is not None:
+                service[name] += float(event.get("bytes", 0))
+    for event in starts:
+        served = int(event.get("priority", 1))
+        for message_id, priority in event.get("deferred", ()):
+            name = PRIORITY_CLASSES.get(int(priority))
+            if name is None:
+                continue
+            per_message[message_id] = per_message.get(message_id, 0) + 1
+            deferrals[name] += 1
+            if served > int(priority):
+                by_higher[name] += 1
+    total_service = sum(service.values())
+    row: dict[str, Any] = {"starvation_threshold_deferrals": starvation_deferrals}
+    for priority, name in PRIORITY_CLASSES.items():
+        row[f"{name}_service_bytes"] = service[name]
+        row[f"{name}_service_share"] = _ratio(service[name], total_service)
+        offered = [m for m in messages if m["priority"] == priority]
+        if not available:
+            for metric in (
+                "deferrals",
+                "deferrals_by_higher_priority",
+                "mean_deferrals",
+                "p95_deferrals",
+                "max_deferrals",
+                "starved",
+                "starved_ratio",
+            ):
+                row[f"{name}_{metric}"] = None
+            continue
+        counts = sorted(per_message.get(m["workload_id"], 0) for m in offered)
+        starved = sum(
+            per_message.get(m["workload_id"], 0) >= starvation_deferrals
+            and not (m["status"] == "delivered" and _is_on_time(m))
+            for m in offered
+        )
+        row[f"{name}_deferrals"] = deferrals[name]
+        row[f"{name}_deferrals_by_higher_priority"] = by_higher[name]
+        row[f"{name}_mean_deferrals"] = sum(counts) / len(counts) if counts else None
+        row[f"{name}_p95_deferrals"] = percentile([float(c) for c in counts], 0.95)
+        row[f"{name}_max_deferrals"] = counts[-1] if counts else None
+        row[f"{name}_starved"] = starved
+        row[f"{name}_starved_ratio"] = _ratio(starved, len(offered))
     return row
