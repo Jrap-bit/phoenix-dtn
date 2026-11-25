@@ -38,8 +38,9 @@ finding about the credit, not hidden.
 
 ## Result (25 November 2026)
 
-Re-run after PR #23 (Phoenix relay-comparison and self-estimate fix). Every policy chose the same
-value as the first run; only Phoenix's objective values changed (shown below are the re-run
+Re-run after PR #23 (Phoenix relay-comparison and self-estimate fix) and again after the
+peer-snapshot aging fix (`docs/phoenix-method.md`, second revision note). Every policy chose the
+same value each time; only Phoenix's objective values changed (shown below are the latest
 numbers; the other policies' numbers are unchanged).
 
 Seeds 1–5, five scenarios, 21 candidates, no failed runs. Objective = balanced on-time ratio;
@@ -47,7 +48,7 @@ Seeds 1–5, five scenarios, 21 candidates, no failed runs. Objective = balanced
 
 | Policy | Value: objective (starved) |
 | --- | --- |
-| phoenix `normal_credit_weight` | 0: 0.635 (0.074) · **0.05: 0.636 (0.064)** · 0.1: 0.629 (0.059) · 0.2: 0.619 (0.050) · 0.35: 0.614 (0.046) |
+| phoenix `normal_credit_weight` | 0: 0.634 (0.074) · **0.05: 0.636 (0.064)** · 0.1: 0.628 (0.059) · 0.2: 0.618 (0.050) · 0.35: 0.613 (0.046) |
 | spray_wait `initial_tokens` | 2: 0.456 (0.054) · 4: 0.487 (0.066) · **8: 0.530 (0.090)** · 16: 0.525 (0.103) |
 | prophet `p_init` | 0.5: 0.643 (0.108) · **0.65: 0.642 (0.106)** · 0.75: 0.644 (0.106) · 0.9: 0.642 (0.108) |
 | priority_spray_wait `urgent_tokens` | 4: 0.522 (0.078) · 8: 0.556 (0.092) · 16: 0.554 (0.097) · **32: 0.569 (0.100)** |
@@ -59,8 +60,8 @@ Notes:
   starvation; `p_init` barely matters at this setting. Utility-drop's 2 and 4 are tied (0.005)
   and 2 starves less.
 - **Phoenix's fairness credit**: the objective falls steadily as the weight rises (0.636 at 0.05,
-  0.614 at the old default 0.35) while normal starvation falls (0.064 to 0.046). The chosen 0.05 is
-  barely above 0 (0.635), so in balanced terms the credit is nearly neutral; it buys starvation
+  0.613 at the old default 0.35) while normal starvation falls (0.064 to 0.046). The chosen 0.05 is
+  barely above 0 (0.634), so in balanced terms the credit is nearly neutral; it buys starvation
   protection at a small balanced-delivery cost. Default 0.35 is no longer used for evaluation.
 - On the tuning seeds Comparator B (utility_drop) scores highest on the objective (0.69 vs
   Phoenix 0.63) but starves about three times as much normal traffic (0.22 vs 0.07). This is

@@ -24,7 +24,7 @@
       "parameter": "normal_credit_weight",
       "value": 0.05,
       "default": 0.35,
-      "objective": 0.6362951945713423
+      "objective": 0.6359376861973958
     },
     "spray_wait": {
       "parameter": "initial_tokens",
