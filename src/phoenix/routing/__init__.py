@@ -7,6 +7,7 @@ from .base import (
 )
 from .direct import DirectDelivery
 from .epidemic import EpidemicRouting
+from .phoenix import PhoenixConfig, PhoenixRouting
 from .prophet import ProphetRouting
 from .spray_wait import SprayAndWait
 
@@ -16,6 +17,8 @@ __all__ = [
     "LocalState",
     "MessageView",
     "PeerSummary",
+    "PhoenixConfig",
+    "PhoenixRouting",
     "ProphetRouting",
     "RoutingPolicy",
     "SprayAndWait",
