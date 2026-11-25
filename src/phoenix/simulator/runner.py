@@ -70,7 +70,12 @@ def run_comparative_benchmark(
 def main(args: list[str] | None = None) -> int:
     from phoenix.experiments.results import build_policy_result, export_bundle
     from phoenix.simulator.diagnostics import diagnose
-    from phoenix.simulator.scenarios import SCENARIOS, PreparedScenario, build_scenario
+    from phoenix.simulator.scenarios import (
+        SCENARIOS,
+        PreparedScenario,
+        WorkloadOptions,
+        build_scenario,
+    )
 
     parser = argparse.ArgumentParser(description="Phoenix DTN Contact Trace Emulator CLI")
     source = parser.add_mutually_exclusive_group()
@@ -130,6 +135,23 @@ def main(args: list[str] | None = None) -> int:
         "--seed", type=int, default=42, help="Fixed random seed for deterministic workload"
     )
     parser.add_argument(
+        "--urgent-share",
+        type=float,
+        default=None,
+        help="Scenario urgent-traffic fraction (default: 2:5:3 low:normal:urgent mix)",
+    )
+    parser.add_argument(
+        "--burst-count", type=int, default=0, help="Scenario: extra urgent burst messages"
+    )
+    parser.add_argument("--burst-start", type=float, default=300.0, help="Burst start (s)")
+    parser.add_argument("--burst-duration", type=float, default=30.0, help="Burst length (s)")
+    parser.add_argument(
+        "--change-time",
+        type=float,
+        default=None,
+        help="changing_contacts: time the contact pattern switches (default 450 s)",
+    )
+    parser.add_argument(
         "--output-csv", type=str, default=None, help="Path to export CSV metrics summary"
     )
     parser.add_argument(
@@ -150,10 +172,26 @@ def main(args: list[str] | None = None) -> int:
         return 0
     if parsed_args.workload and (parsed_args.scenario or parsed_args.workload_count is not None):
         parser.error("--workload cannot be combined with --scenario or --workload-count")
+    workload_knobs = (
+        parsed_args.urgent_share is not None
+        or parsed_args.burst_count
+        or parsed_args.change_time is not None
+    )
+    if workload_knobs and not parsed_args.scenario:
+        parser.error("--urgent-share, --burst-* and --change-time require --scenario")
     try:
         if parsed_args.scenario:
             scenario = build_scenario(
-                parsed_args.scenario, seed=parsed_args.seed, count=parsed_args.workload_count
+                parsed_args.scenario,
+                seed=parsed_args.seed,
+                count=parsed_args.workload_count,
+                options=WorkloadOptions(
+                    urgent_share=parsed_args.urgent_share,
+                    burst_count=parsed_args.burst_count,
+                    burst_start=parsed_args.burst_start,
+                    burst_duration=parsed_args.burst_duration,
+                ),
+                change_time=parsed_args.change_time,
             )
         else:
             trace_path = parsed_args.trace or "scenarios/three_node_chain.csv"

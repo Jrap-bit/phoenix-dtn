@@ -84,8 +84,10 @@ Available today in each bundle: delivered/created by priority, expired, pending,
 source-rejected, completed/aborted/rejected/redundant transfers, payload/control/wasted bytes,
 evictions, peak buffer occupancy, and per-message status/path/delay.
 
-Still to build (Person 3): per-class on-time ratios as named fields, delay percentiles, bytes
-per delivery, service share/deferrals, starvation indicator, time-windowed delivery for RQ4.
+Implemented 25 November 2026 (`docs/evaluation-metrics.md`): per-class on-time ratios as named
+fields, conditional delay median/p95 with sample counts, and bytes per delivery, computed by the
+paired evaluation driver. Still to build (Person 3): service share/deferrals, starvation
+indicator, time-windowed delivery for RQ4.
 
 ---
 
@@ -112,9 +114,12 @@ Use one reference setting, then vary one factor at a time. A full Cartesian swee
 | Buffer per node | 8,000 B | unlimited, 16,000, 8,000, 4,000, 2,000 (`--buffer-bytes`) | Yes |
 | Control model | compact | compact, full, free (`--control-model`) | Yes |
 | Shared buffer rule | reject | reject, evict_lower_priority (`--buffer-policy`) | Yes |
-| Urgent share | Current mix 2:5:3 (low:normal:urgent) | 10%, 30%, 50% urgent | No: Person 3 adds a workload knob |
-| Urgent burst | None | A burst of urgent messages over steady normal traffic | No: Person 3 |
-| Contact change time | 450 s | 300, 450, 600 s | No: Person 3 |
+| Urgent share | Current mix 2:5:3 (low:normal:urgent) | 10%, 30%, 50% urgent | Yes (`--urgent-share`) |
+| Urgent burst | None | A burst of urgent messages over steady normal traffic | Yes (`--burst-count/-start/-duration`) |
+| Contact change time | 450 s | 300, 450, 600 s | Yes (`--change-time`, changing_contacts) |
+
+The evaluation driver runs any row as a one-factor sweep, e.g.
+`--sweep urgent_share=0.1,0.3,0.5` (see `docs/evaluation-metrics.md`).
 
 The 8,000 B reference is a placeholder. Pick it from the pilot so that buffers actually bind
 (rejections > 0) without making delivery collapse for everyone.
@@ -157,7 +162,14 @@ done
 ```
 
 Each bundle records the git revision and dirty flag, so commit the engine before the freeze
-run. Person 3's driver later replaces this loop and adds the CI tables.
+run. The paired evaluation driver now replaces this loop and adds the CI tables
+(`docs/evaluation-metrics.md`):
+
+```bash
+uv run python -m phoenix.experiments.evaluate \
+  --scenario community_ferry hub_bottleneck relay_corridor changing_contacts partitioned \
+  --seeds 101-105 --buffer-bytes 8000 --bundles --output-dir results/baseline-v0-driver
+```
 
 What to check in v0:
 
@@ -227,6 +239,52 @@ What v0 tells us:
 - **Next for Person 3:** move to 20 seeds with CIs, and add reasons to rejection counts.
 
 ---
+
+### 5.2 Pilot buffer sweep (25 November 2026)
+
+Exploratory pilot to inform open decision 4, not a result. Four baselines, seeds 101–105, compact
+control, buffer policy `reject`, buffer per node unlimited / 16,000 / 8,000 / 4,000 / 2,000 B.
+Run on an uncommitted working tree on branch `feat/p3-evaluation-driver` (the manifests record
+the dirty flag); regenerate with:
+
+```bash
+uv run python -m phoenix.experiments.evaluate \
+  --scenario community_ferry hub_bottleneck relay_corridor changing_contacts partitioned \
+  --seeds 101-105 --sweep buffer_bytes=unlimited,16000,8000,4000,2000 \
+  --output-dir results/eval/pilot-buffer-sweep
+uv run python -m phoenix.experiments.figures results/eval/pilot-buffer-sweep \
+  --output-dir results/figures/pilot-buffer-sweep
+```
+
+Urgent / normal on-time ratio (mean over 5 seeds) and distinct `buffer_full` refusals:
+
+| Scenario | Policy | Unlimited | 16,000 B | 8,000 B | 4,000 B | 2,000 B |
+|---|---|---|---|---|---|---|
+| community_ferry | epidemic | 1.00 / 1.00 · 0 | 0.98 / 0.96 · 18 | 0.82 / 0.81 · 80 | 0.68 / 0.66 · 48 | 0.50 / 0.43 · 90 |
+| community_ferry | prophet | 1.00 / 1.00 · 0 | 0.99 / 0.99 · 9 | 0.90 / 0.91 · 70 | 0.74 / 0.73 · 23 | 0.59 / 0.53 · 87 |
+| hub_bottleneck | epidemic | 0.06 / 0.27 · 0 | 0.06 / 0.27 · 0 | 0.07 / 0.28 · 168 | 0.22 / 0.39 · 594 | 0.29 / 0.37 · 327 |
+| hub_bottleneck | spray_wait | 0.32 / 0.54 · 0 | 0.32 / 0.54 · 0 | 0.32 / 0.55 · 0 | 0.36 / 0.60 · 147 | 0.40 / 0.51 · 215 |
+| hub_bottleneck | prophet | 0.22 / 0.34 · 0 | 0.22 / 0.34 · 0 | 0.22 / 0.34 · 0 | 0.26 / 0.36 · 53 | 0.33 / 0.44 · 199 |
+| relay_corridor | epidemic | 0.95 / 1.00 · 0 | 0.68 / 0.73 · 169 | 0.44 / 0.52 · 397 | 0.34 / 0.41 · 185 | 0.20 / 0.24 · 221 |
+| relay_corridor | prophet | 0.95 / 1.00 · 0 | 0.66 / 0.86 · 212 | 0.51 / 0.66 · 306 | 0.32 / 0.50 · 276 | 0.16 / 0.28 · 290 |
+| changing_contacts | prophet | 1.00 / 1.00 · 0 | 1.00 / 1.00 · 13 | 0.89 / 0.88 · 79 | 0.76 / 0.73 · 22 | 0.59 / 0.56 · 99 |
+| partitioned | epidemic | 0.55 / 0.49 · 0 | 0.47 / 0.43 · 16 | 0.37 / 0.30 · 37 | 0.24 / 0.25 · 26 | 0.14 / 0.16 · 98 |
+
+Full numbers for every policy are in each scenario's `sweep.csv`.
+
+What the pilot suggests (to confirm with 20 seeds):
+
+- **8,000 B is a reasonable reference.** It binds (`buffer_full` > 0) in four of five families
+  without collapsing delivery, and it removes the saturation at unlimited buffers (Epidemic and
+  PRoPHET reach 1.00 for both classes in three families). Recommend keeping it.
+- **`hub_bottleneck` is limited by contact time, not storage, until about 4,000 B.** Spray-and-Wait
+  and PRoPHET never fill an 8,000 B buffer there. Use 4,000 B when hub buffer pressure is the question.
+- **In `hub_bottleneck`, smaller buffers *raise* urgent delivery** for Epidemic (0.06 → 0.29)
+  and PRoPHET (0.22 → 0.33). A plausible explanation is that refused relay copies free scarce hub
+  contact time. This is a hypothesis to check against transfer/abort counts, not an established cause.
+- **`transfers_rejected` is mostly duplicate/receipt-known refusals for PRoPHET** (about 1,300
+  per run in community_ferry with unlimited buffers, where `buffer_full` is 0). Use
+  `rejected_buffer_full` for buffer pressure.
 
 ## 6. Figures and tables for the report
 
@@ -339,6 +397,7 @@ G1 and G2 can proceed now, in parallel with Person 2 building Phoenix.
 1. Which measured contact trace, and what assigned bandwidth? (P3 proposes; P1/P2 review.)
 2. Which published method is comparator A, and which is comparator B? Read the full papers first.
 3. Do we add Priority-Epidemic as the naive priority baseline? (Recommended: yes.)
-4. Reference buffer size and load, chosen from the pilot.
+4. Reference buffer size and load, chosen from the pilot. (Pilot §5.2 suggests keeping 8,000 B;
+   4,000 B for hub buffer pressure. Load not yet piloted.)
 5. Is TTL the deadline, or do we add a separate deadline field? (Recommendation: TTL for Milestone 2.)
 6. Do we report low priority (0) as a third class or fold it into "non-urgent"?

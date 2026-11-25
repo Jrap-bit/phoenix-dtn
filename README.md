@@ -43,6 +43,19 @@ independent, control sizes are declared rather than measured, and optional
 ```bash
 uv run python -m phoenix.simulator.runner --scenario hub_bottleneck --policy all --seed 42 --buffer-bytes 4000 --output-dir results/hub_bottleneck-4k
 ```
+Run paired multi-seed comparisons with per-class on-time ratios and 95% bootstrap confidence
+intervals (see [evaluation metrics](docs/evaluation-metrics.md)):
+
+```bash
+uv run python -m phoenix.experiments.evaluate --scenario hub_bottleneck --seeds 101-105 --buffer-bytes 8000 --output-dir results/eval/pilot
+uv run python -m phoenix.experiments.evaluate --scenario hub_bottleneck --seeds 101-105 --sweep buffer_bytes=unlimited,8000,4000 --output-dir results/eval/buffers
+uv run python -m phoenix.experiments.figures results/eval/pilot --output-dir results/figures/pilot
+```
+
+Workload knobs (`--urgent-share`, `--burst-count`, `--burst-start`, `--burst-duration`,
+`--change-time`) work in both the runner and the driver. Measured contact traces are converted
+with `python -m phoenix.simulator.trace_import` and evaluated with `--trace`.
+
 Larger scenarios expose these assumptions; they do not make this a radio or mobility simulator.
 The report keeps those limitations visible. [AGENTS.md](AGENTS.md) defines the remaining Milestone 2
 work, research comparisons, test gates, and acceptable claims. The adaptive Phoenix policy remains
