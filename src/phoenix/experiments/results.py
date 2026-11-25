@@ -145,6 +145,38 @@ def build_policy_result(
     }
 
 
+def git_state() -> tuple[str | None, bool | None]:
+    """Current revision and dirty flag; a HEAD hash alone does not identify uncommitted code."""
+    try:
+        revision = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"],
+            stderr=subprocess.DEVNULL,
+            text=True,
+        ).strip()
+        dirty = bool(
+            subprocess.check_output(
+                ["git", "status", "--porcelain"],
+                stderr=subprocess.DEVNULL,
+                text=True,
+            ).strip()
+        )
+    except OSError, subprocess.CalledProcessError:
+        return None, None
+    return revision, dirty
+
+
+def input_hashes(scenario: PreparedScenario) -> tuple[str, str]:
+    """SHA-256 of the exact contact and workload inputs, as exported in every bundle."""
+    contacts = [
+        {**asdict(event), "event_type": event.event_type.value} for event in scenario.contacts
+    ]
+    workload = [asdict(item) for item in scenario.workload]
+    return (
+        hashlib.sha256(json.dumps(contacts, sort_keys=True).encode()).hexdigest(),
+        hashlib.sha256(json.dumps(workload, sort_keys=True).encode()).hexdigest(),
+    )
+
+
 def _write_csv(path: Path, rows: list[dict], fieldnames: list[str] | tuple[str, ...]) -> None:
     with path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=fieldnames)
@@ -171,23 +203,8 @@ def export_bundle(
         {**asdict(event), "event_type": event.event_type.value} for event in scenario.contacts
     ]
     workload = [asdict(item) for item in scenario.workload]
-    contact_hash = hashlib.sha256(json.dumps(contacts, sort_keys=True).encode()).hexdigest()
-    workload_hash = hashlib.sha256(json.dumps(workload, sort_keys=True).encode()).hexdigest()
-    try:
-        revision = subprocess.check_output(
-            ["git", "rev-parse", "HEAD"],
-            stderr=subprocess.DEVNULL,
-            text=True,
-        ).strip()
-        dirty = bool(
-            subprocess.check_output(
-                ["git", "status", "--porcelain"],
-                stderr=subprocess.DEVNULL,
-                text=True,
-            ).strip()
-        )
-    except OSError, subprocess.CalledProcessError:
-        revision, dirty = None, None
+    contact_hash, workload_hash = input_hashes(scenario)
+    revision, dirty = git_state()
     config = {
         "schema_version": 3,
         "scenario": scenario.name,

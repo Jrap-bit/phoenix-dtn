@@ -84,8 +84,10 @@ Available today in each bundle: delivered/created by priority, expired, pending,
 source-rejected, completed/aborted/rejected/redundant transfers, payload/control/wasted bytes,
 evictions, peak buffer occupancy, and per-message status/path/delay.
 
-Still to build (Person 3): per-class on-time ratios as named fields, delay percentiles, bytes
-per delivery, service share/deferrals, starvation indicator, time-windowed delivery for RQ4.
+Implemented 25 November 2026 (`docs/evaluation-metrics.md`): per-class on-time ratios as named
+fields, conditional delay median/p95 with sample counts, and bytes per delivery, computed by the
+paired evaluation driver. Still to build (Person 3): service share/deferrals, starvation
+indicator, time-windowed delivery for RQ4.
 
 ---
 
@@ -157,7 +159,14 @@ done
 ```
 
 Each bundle records the git revision and dirty flag, so commit the engine before the freeze
-run. Person 3's driver later replaces this loop and adds the CI tables.
+run. The paired evaluation driver now replaces this loop and adds the CI tables
+(`docs/evaluation-metrics.md`):
+
+```bash
+uv run python -m phoenix.experiments.evaluate \
+  --scenario community_ferry hub_bottleneck relay_corridor changing_contacts partitioned \
+  --seeds 101-105 --buffer-bytes 8000 --bundles --output-dir results/baseline-v0-driver
+```
 
 What to check in v0:
 
