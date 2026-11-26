@@ -432,7 +432,7 @@ caption with setting, seeds and model version.</p>
   <tr><th style="width:26%">Path</th><th>Contents</th></tr>
   <tr><td class="mono">scenarios/*.csv</td><td>Eight tiny traces: two-node direct, three/four-node chains, dual path, hub-and-spoke, narrow bandwidth, repeated contacts, TTL expiry. Each is a test fixture; the three-node chain also drives the TCP demo.</td></tr>
   <tr><td class="mono">configs/frozen-policies.json</td><td>Output of <span class="mono">tune.py</span>: chosen values, objectives and the labelled policy list passed to <span class="mono">--policies @…</span>.</td></tr>
-  <tr><td class="mono">scripts/demo.sh</td><td>Presentation demo: TCP demo, two hub runs, opens the report. <span class="mono">DEMO_BATCH=1</span> skips pauses.</td></tr>
+  <tr><td class="mono">scripts/demo.sh</td><td>Presentation demo: TCP demo, then one hub run printed as a table, with the source file of each class used. <span class="mono">DEMO_BATCH=1</span> skips pauses.</td></tr>
   <tr><td class="mono">docs/explainer/</td><td>These PDFs and their sources; <span class="mono">build.py</span> fills the project explainer from evaluation CSVs.</td></tr>
   <tr><td class="mono">docs/*.md</td><td><span class="mono">interfaces.md</span> (data contracts), <span class="mono">transfer-timing.md</span>, <span class="mono">resource-model.md</span>, <span class="mono">phoenix-method.md</span>, <span class="mono">comparators.md</span>, <span class="mono">tuning.md</span>, <span class="mono">real-trace.md</span>, <span class="mono">results-report.md</span>, plans and audits.</td></tr>
   <tr><td class="mono">AGENTS.md, README.md</td><td>Project rules and research scope; quick start and commands.</td></tr>
