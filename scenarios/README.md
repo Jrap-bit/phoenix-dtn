@@ -5,6 +5,11 @@ message, its destination, creation time, size, priority and TTL. Routing algorit
 copies to send; the simulator executes those decisions. None of these commands routes between
 physical devices. The live TCP demo is a separate, scripted test.
 
+The `*.csv` files in this folder are small 2–4-node fixtures used by unit and causality tests.
+The evaluation scenarios below are generated in code (`src/phoenix/simulator/scenarios.py`).
+Readable seed-101 copies of their contacts and messages, with a plain-language explanation of
+each scenario, are in [reference/](reference/README.md).
+
 ## Larger synthetic experiments
 
 | Scenario | Nodes | What it tests |

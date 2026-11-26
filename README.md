@@ -68,6 +68,8 @@ work, research comparisons, test gates, and acceptable claims. Phoenix runs with
 comma-separated list) runs Phoenix with its competitors in one report. `scripts/demo.sh` is the
 live demo. Multi-seed comparisons of all policies use
 `python -m phoenix.experiments.evaluate` (see [docs/results-report.md](docs/results-report.md)).
+[notebooks/results.ipynb](notebooks/results.ipynb) recomputes every presented result from those
+files (`uv run --with jupyter jupyter lab notebooks/results.ipynb`).
 
 ```bash
 uv sync --locked

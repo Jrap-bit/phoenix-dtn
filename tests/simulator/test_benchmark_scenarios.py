@@ -2,10 +2,19 @@
 
 import pytest
 
-from phoenix.simulator.contacts import ContactEvent, ContactEventType
+from phoenix.simulator.contacts import ContactEvent, ContactEventType, load_contact_trace
 from phoenix.simulator.diagnostics import contact_windows, relaxed_arrivals
 from phoenix.simulator.scenarios import SCENARIOS, build_scenario
-from phoenix.simulator.workload import WorkloadItem
+from phoenix.simulator.workload import WorkloadItem, load_workload
+
+
+@pytest.mark.parametrize("name", SCENARIOS)
+def test_reference_csv_copies_match_the_generator(name):
+    # scenarios/reference/ holds readable seed-101 copies; regenerate them if this fails.
+    scenario = build_scenario(name, seed=101)
+    folder = f"scenarios/reference/{name}"
+    assert tuple(load_contact_trace(f"{folder}/contacts.csv")) == scenario.contacts
+    assert tuple(load_workload(f"{folder}/workload.csv")) == scenario.workload
 
 
 @pytest.mark.parametrize("name", SCENARIOS)

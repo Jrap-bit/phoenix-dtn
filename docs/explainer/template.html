@@ -428,7 +428,7 @@ RESULTS_SECTION
   <tr><td><span class="mono">docs/</span></td><td>Method, resource model, comparators, tuning, real trace, results report.</td></tr>
 </table>
 <p><b>Live demo:</b> <span class="mono">scripts/demo.sh</span> runs the real-TCP store-carry-forward demo, then Phoenix
-against its competitors on the hub (normal and 50% urgent load), and opens the browser report. One seed,
+against its competitors on the hub, printing one comparison table and the source file of each policy it runs. One seed,
 so it illustrates; the 20-seed numbers in Section 12 are the evidence.</p>
 <pre>uv sync --locked                                   # install exact dependencies
 uv run pytest -q                                   # run all tests
